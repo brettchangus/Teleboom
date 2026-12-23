@@ -1,0 +1,87 @@
+import express from 'express'
+import { freeFirst, type Details, type Medium } from '../src/catalog.ts'
+import { ApiError, createTmdb, type Query } from './tmdb.ts'
+import { preferences, offersFor, matchesCollection } from '../src/services.ts'
+import examples from './sample.json' with { type: 'json' }
+
+const sample = examples as Details[]
+const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+function sampleCatalog({ type, free, query, page, prefs, collection }: Query) {
+  const matches = sample
+    .filter((t) => (type === 'all' || t.type === type) && normalize(t.title).includes(normalize(query)))
+    .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
+    .filter((t) => !free || matchesCollection(t, collection))
+  const items = query || free ? freeFirst(matches) : matches
+  return { items: items.slice((page - 1) * 20, page * 20), more: page * 20 < items.length }
+}
+
+export function api(token?: string, apiKey?: string) {
+  const router = express.Router()
+  const live = token || apiKey ? createTmdb(token, apiKey) : null
+  router.get('/config', async (_req, res) => {
+    const regions = live ? await live.regions() : [{ code: 'US', name: 'United States' }]
+    res.json({ sample: !live, regions })
+  })
+  router.use((req, res, next) => {
+    const region = String(req.query.region ?? 'US')
+    if (!/^[A-Z]{2}$/.test(region) || (!live && region !== 'US')) {
+      throw new ApiError(400, 'Invalid watch region.')
+    }
+    res.locals.region = region
+    res.locals.prefs = preferences({
+      subscriptions: String(req.query.subscriptions ?? '').split(','),
+      includeFree: req.query.includeFree === 'true',
+    })
+    next()
+  })
+  router.get('/catalog', async (req, res) => {
+    const type = req.query.type ?? 'all'
+    const query = String(req.query.query ?? '').trim()
+    const page = Number(req.query.page ?? 1)
+    if (
+      (type !== 'movie' && type !== 'tv' && type !== 'all') ||
+      query.length > 150 ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 500
+    ) {
+      throw new ApiError(400, 'Invalid search parameters.')
+    }
+    const options: Query = {
+      type,
+      query,
+      page,
+      region: res.locals.region,
+      free: req.query.free === 'true',
+      prefs: res.locals.prefs,
+      collection:
+        req.query.collection === 'mine' || req.query.collection === 'public'
+          ? req.query.collection
+          : 'all',
+    }
+    res.json(live ? await live.catalog(options) : sampleCatalog(options))
+  })
+  router.get('/title/:type/:id', async (req, res) => {
+    const { type, id } = req.params
+    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
+      throw new ApiError(400, 'Invalid title.')
+    if (live) {
+      res.json(await live.details(type as Medium, Number(id), res.locals.region, res.locals.prefs))
+      return
+    }
+    const data = sample.find((t) => t.id === Number(id) && t.type === type)
+    if (!data) throw new ApiError(404, 'This title is outside the sample catalog.')
+    res.json({ ...data, offers: offersFor(data.offers, res.locals.prefs) })
+  })
+  router.use((_req, res) => {
+    res.status(404).json({ error: 'Unknown request.' })
+  })
+  const handleError: express.ErrorRequestHandler = (error, _req, res, _next) => {
+    const known = error instanceof ApiError
+    res.status(known ? error.status : 502).json({
+      error: known ? error.message : 'Could not reach TMDB. Check your connection and try again.',
+    })
+  }
+  router.use(handleError)
+  return router
+}
