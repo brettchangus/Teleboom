@@ -38,6 +38,13 @@ export const services = [
     aliases: ['Disney Plus'],
     logo: '/art/5eZ872CghnHFLB1j8grszbrx0dx.png',
   },
+  {
+    key: 'apple-tv',
+    name: 'Apple TV',
+    ids: [350],
+    aliases: ['Apple TV+', 'Apple TV Plus'],
+    logo: '/art/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png',
+  },
 ]
 
 export interface Preferences {

@@ -589,6 +589,8 @@ test('sample API supports search, filtering, pagination, detail pages and input 
     ['Breaking Bad', 'Better Call Saul'],
   )
   const all = merge((await catalog('')).items, (await catalog('page=2')).items)
+  const apple = await catalog('free=true&collection=mine&subscriptions=apple-tv')
+  assert.deepEqual(apple.items.map((t) => t.title).sort(), ['Interstellar', 'Severance'])
   assert.equal(all.length, 34)
   assert.equal((await catalog('free=true')).items.length, 0)
   assert.ok(all.every((t) => !isFree(t)))
@@ -664,6 +666,23 @@ test('each subscription matches only its direct TMDB tiers and respects the offe
     includeFree: false,
   })
 })
+test('Apple TV includes the direct subscription and excludes the store and add-on channels', () => {
+  const prefs = preferences({ subscriptions: ['apple-tv'] })
+  const offers = offersFor(
+    [
+      { kind: 'flatrate', name: 'Apple TV Amazon Channel', providerId: 2243 },
+      { kind: 'flatrate', name: 'AMC Plus Apple TV channel' },
+      { kind: 'rent', name: 'Apple TV Store', providerId: 2 },
+      { kind: 'buy', name: 'Apple TV Store', providerId: 2 },
+      { kind: 'flatrate', name: 'Apple TV', providerId: 350 },
+    ],
+    prefs,
+  )
+  assert.deepEqual(offers.map((o) => o.kind), ['included', 'flatrate', 'flatrate', 'rent', 'buy'])
+  assert.equal(offers[0].providerId, 350)
+  assert.equal(offersFor([{ kind: 'flatrate', name: 'Apple TV+' }], prefs)[0].kind, 'included')
+})
+
 test('mixed offers respect opt-in and never change the cached TMDB result', () => {
   const data = {
     results: {

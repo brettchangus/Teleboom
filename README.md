@@ -4,7 +4,7 @@ Find movies and TV shows, see where they’re available, and bookmark titles in 
 
 ## Personalize availability
 
-Open **Settings** from the header. Choose Netflix, YouTube TV, HBO MAX, Amazon Prime or Disney+. Selections save automatically in this browser for this site address. All switches start off.
+Open **Settings** from the header. Choose Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or Apple TV. Selections save automatically in this browser for this site address. All switches start off.
 
 - **My Subscriptions** lists titles included in the selected services. In a title’s details, other subscription offers stay under **Subscription**. A rental, purchase or separate add-on channel never becomes included just because it shares a brand name.
 - **Include free services** adds both free and ad-supported options such as Kanopy and Pluto TV. These appear separately from your subscriptions. Some require a library card or account.
