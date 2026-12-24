@@ -46,6 +46,7 @@ export interface Details extends Title {
 }
 export interface Config {
   sample: boolean
+  localTV: boolean
   regions: { code: string; name: string }[]
 }
 export interface Results {

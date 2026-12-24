@@ -21,7 +21,7 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
         <ArrowLeft size={17} /> Back
       </button>
       <h1>Settings</h1>
-      <p>Manage your streaming services, TV and watch region.</p>
+      <p>Manage your streaming services{config.localTV ? ', TV' : ''} and watch region.</p>
       <div className="preference-grid">
         <section>
           <div className="section-title">
@@ -60,7 +60,7 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
           })}
         </section>
         <div className="preference-side">
-          <LgSettings />
+          {config.localTV && <LgSettings />}
           <section>
             <h2>
               <CirclePlay />
@@ -105,7 +105,8 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
       </div>
       {!failed && (
         <small className="autosave">
-          <Check size={15} /> Preferences save in this browser. TV pairing stays on this computer.
+          <Check size={15} /> Preferences save in this browser.
+          {config.localTV && ' TV pairing stays on this computer.'}
         </small>
       )}
     </div>

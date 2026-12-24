@@ -462,6 +462,7 @@ function App({ config }: { config: Config }) {
         open,
         region,
         sample: config.sample,
+        localTV: config.localTV,
         params: watchParams(region, prefs),
         mineOnly,
         prefs,

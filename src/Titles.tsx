@@ -22,6 +22,7 @@ type Library = {
   params: string
   region: string
   sample: boolean
+  localTV: boolean
   saved: Title[]
   toggle: (item: Title) => void
   open: (item: Title) => void
@@ -263,7 +264,7 @@ export function Modal({
 }
 
 export function TitleDialog({ item, close }: { item: Title; close: () => void }) {
-  const { region, sample, params } = useContext(LibraryContext)
+  const { region, sample, params, localTV } = useContext(LibraryContext)
   const { data, error, retry } = useData<Details>('title/' + key(item) + '?' + params)
   const title = data ?? item
   const runtime = data?.runtime
@@ -325,7 +326,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
               Availability by JustWatch{sample && ' · Sample listings'} · Follow the TMDB link for
               playback options.
             </small>
-            {hasNetflix(data.offers) && <WatchOnTv item={data} />}
+            {localTV && hasNetflix(data.offers) && <WatchOnTv item={data} />}
             {data.unavailable && <Failure error="Availability could not be loaded." retry={retry} />}
             {!data.unavailable && !data.offers.length && (
               <p>

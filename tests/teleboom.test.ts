@@ -538,6 +538,22 @@ test('invalid credential errors are sanitized and failed requests can retry', as
   assert.equal((await client.catalog(query)).items.length, 0)
 })
 
+test('hosted API serves the catalog without registering home TV routes', async (t) => {
+  const app = express().use('/api', api(undefined, undefined, { localTV: false }))
+  const server = app.listen(0, '127.0.0.1')
+  t.after(() => {
+    server.close()
+  })
+  await once(server, 'listening')
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const base = 'http://127.0.0.1:' + address.port + '/api/'
+  assert.equal((await (await fetch(base + 'config')).json()).localTV, false)
+  assert.equal((await fetch(base + 'catalog?query=Severance')).status, 200)
+  assert.equal((await fetch(base + 'lg')).status, 404)
+  assert.equal((await fetch(base + 'lg/launch', { method: 'POST' })).status, 404)
+})
+
 test('sample API supports search, filtering, pagination, detail pages and input validation', async (t) => {
   const server = express().use('/api', api()).listen(0, '127.0.0.1')
   t.after(() => {
@@ -548,6 +564,7 @@ test('sample API supports search, filtering, pagination, detail pages and input 
   assert.ok(address && typeof address === 'object')
   const call = (path: string) => fetch('http://127.0.0.1:' + address.port + '/api/' + path)
   assert.equal((await (await call('config')).json()).sample, true)
+  assert.equal((await (await call('config')).json()).localTV, true)
   const suggest = async (params: string): Promise<Results['items']> =>
     (await call('suggestions?' + params)).json()
   assert.deepEqual(

@@ -85,6 +85,14 @@ If there’s no clear match, use **Options → Search Netflix**, paste the title
 
 The React client calls the Express server through same-origin `/api` routes. A static upload of `dist/` alone will leave those routes unavailable. The server listens on the local computer by default. A cloud deployment would need a separate connection to the home network for TV control.
 
+## Deploy on Netlify
+
+Connect the repository to a Netlify project. [netlify.toml](netlify.toml) selects Node 24 and publishes the built client from `dist/`. [Netlify Server](https://docs.netlify.com/build/server/) handles `/api/*` with Express.
+
+For live data, add `TMDB_READ_TOKEN` to that project's environment variables for the production context. Use the Functions scope when available. Keep the token server-side and out of Git. Redeploy after changing it. Check `/api/config` for `"sample": false`. Deployments without a credential use the sample catalog.
+
+The hosted app omits the local TV controls. Run Teleboom on your home computer for LG pairing and playback.
+
 ## Credits and license
 
 Teleboom’s original source code is available under the [MIT License](LICENSE).

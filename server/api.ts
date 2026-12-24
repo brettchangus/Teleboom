@@ -55,20 +55,22 @@ function sampleCatalog({ type, free, query, page, prefs, collection, genre, ...l
   return { items: items.slice((page - 1) * 20, page * 20), more: page * 20 < items.length }
 }
 
-export function api(token?: string, apiKey?: string) {
+export function api(token?: string, apiKey?: string, { localTV = true } = {}) {
   const router = express.Router()
   const live = token || apiKey ? createTmdb(token, apiKey) : null
-  router.use(
-    '/lg',
-    lgRouter(async (type, id) => {
-      const key = type + '/' + id
-      if (verifiedNetflix[key]) return verifiedNetflix[key]
-      return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
-    }),
-  )
+  if (localTV) {
+    router.use(
+      '/lg',
+      lgRouter(async (type, id) => {
+        const key = type + '/' + id
+        if (verifiedNetflix[key]) return verifiedNetflix[key]
+        return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
+      }),
+    )
+  }
   router.get('/config', async (_req, res) => {
     const regions = live ? await live.regions() : [{ code: 'US', name: 'United States' }]
-    res.json({ sample: !live, regions })
+    res.json({ sample: !live, regions, localTV })
   })
   router.use((req, res, next) => {
     const region = String(req.query.region ?? 'US')

@@ -13,5 +13,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "tests"]
+  "include": ["src", "server", "netlify/server", "tests"]
 }
