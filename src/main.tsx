@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bookmark,
@@ -236,7 +236,13 @@ function Browse({
   setMineOnly: (enabled: boolean) => void
 }) {
   const { region, sample, params, hasOptions, prefs, mineOnly } = useContext(LibraryContext)
-  const [type, setType] = useState<Filter>(view === 'tv' || view === 'movie' ? view : 'all')
+  const [type, setType] = useState<Filter>(() =>
+    view === 'tv' || view === 'movie' ? view : (history.state?.filter ?? 'all'),
+  )
+  function selectType(filter: Filter) {
+    history.replaceState({ ...history.state, filter }, '')
+    setType(filter)
+  }
   const fixedCollection = view === 'free' || view === 'mine' || view === 'public'
   const subscriptions = view === 'mine' || (!fixedCollection && mineOnly)
   const collection = subscriptions ? 'mine' : view === 'public' ? 'public' : 'all'
@@ -254,7 +260,7 @@ function Browse({
 
   return (
     <div className="wrap browse">
-      <SearchBox key={query} query={query} onSearch={(term) => go('search', term)} />
+      <SearchBox query={query} onSearch={(term) => go('search', term)} />
       <div className="row results-head">
         <h1>{view === 'search' ? 'Results for “' + query + '”' : nav[view]}</h1>
         {!fixedCollection && (
@@ -272,7 +278,7 @@ function Browse({
         {view !== 'movie' &&
           view !== 'tv' &&
           (['all', 'movie', 'tv'] as const).map((t) => (
-            <button key={t} aria-pressed={type === t} onClick={() => setType(t)}>
+            <button key={t} aria-pressed={type === t} onClick={() => selectType(t)}>
               {t === 'all' ? 'All' : nav[t]}
             </button>
           ))}
@@ -313,6 +319,12 @@ function Browse({
 
 function App({ config }: { config: Config }) {
   const [{ view, query }, setRoute] = useState(route)
+  const focusAfterClear = useRef(false)
+  useEffect(() => {
+    if (!focusAfterClear.current) return
+    focusAfterClear.current = false
+    document.querySelector<HTMLInputElement>('form[role="search"] input')?.focus({ preventScroll: true })
+  }, [view, query])
   const [selected, open] = useState<Title | null>(null)
   const [about, showAbout] = useState(false)
   const [stored, changePrefs, prefsFailed] = useLocal('teleboom.services', defaults)
@@ -325,9 +337,26 @@ function App({ config }: { config: Config }) {
   const [saved, setSaved, failed] = useLocal<Title[]>('teleboom.watchlist', [])
 
   const go: Navigate = (next, term) => {
+    // Count consecutive searches so clearing returns to the original browse page
+    // while Back can still step through each individual search.
+    const depth = history.state?.searchDepth ?? (history.state?.fromApp && view === 'search' ? 1 : 0)
+    if (next === 'search' && !term) {
+      focusAfterClear.current = true
+      if (depth) {
+        history.go(-depth)
+      } else {
+        // A directly opened results link has no previous Teleboom page.
+        history.replaceState(null, '', '/')
+        setRoute(route())
+        window.scrollTo(0, 0)
+      }
+      return
+    }
     const path = term ? '?q=' + encodeURIComponent(term) : next === 'discover' ? '/' : '?view=' + next
     if (path === location.pathname + location.search || path === location.search) return
-    history.pushState({ fromApp: true }, '', path)
+    const hasOrigin = view !== 'search' || depth > 0
+    const searchDepth = next === 'search' && hasOrigin ? depth + 1 : 0
+    history.pushState({ fromApp: true, searchDepth }, '', path)
     setRoute(route())
     window.scrollTo(0, 0)
   }

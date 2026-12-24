@@ -40,6 +40,12 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
     setShow(false)
     setActive(-1)
   }
+  function clear() {
+    dismiss()
+    set('')
+    if (query) onSearch('')
+    else ref.current?.focus()
+  }
   function choose(item: Title) {
     dismiss()
     set(item.title)
@@ -89,6 +95,8 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
         onClick={() => setShow(true)}
         onBlur={dismiss}
         onChange={(e) => {
+          const composing = e.nativeEvent instanceof InputEvent && e.nativeEvent.isComposing
+          if (!e.target.value.trim() && !composing) return clear()
           set(e.target.value)
           setActive(-1)
           setShow(true)
@@ -110,15 +118,7 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
         }}
       />
       {value && (
-        <button
-          type="button"
-          className="clear"
-          onClick={() => {
-            set('')
-            ref.current?.focus()
-          }}
-          aria-label="Clear search"
-        >
+        <button type="button" className="clear" onClick={clear} aria-label="Clear search">
           <X size={19} />
         </button>
       )}
