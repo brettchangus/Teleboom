@@ -24,6 +24,7 @@ type Listing = {
   adult?: boolean
   title?: string
   name?: string
+  popularity?: number
   poster_path?: string
   backdrop_path?: string
   overview?: string
@@ -62,6 +63,44 @@ export class ApiError extends Error {
 
 const art = (path?: string, size = 'w342') =>
   path ? 'https://image.tmdb.org/t/p/' + size + path : undefined
+
+export const suggestionLimit = 5
+
+function words(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+export function rankSuggestions<T extends { title: string; popularity?: number }>(
+  items: T[],
+  query: string,
+) {
+  const term = words(query)
+  const compact = term.replaceAll(' ', '')
+  function relevance(title: string) {
+    const text = words(title)
+    const joined = text.replaceAll(' ', '')
+    if (joined === compact) return 0
+    if (joined.startsWith(compact)) return 1
+    if (text.includes(' ' + term)) return 2
+    if (joined.includes(compact)) return 3
+    return 4 // TMDB also matches alternate titles.
+  }
+  // Pin the most popular exact match. Other versions compete with sequels
+  // by popularity so remakes don't crowd the entire list.
+  const scored = items.map((item) => ({
+    item,
+    tier: relevance(item.title),
+    popularity: item.popularity ?? 0,
+  }))
+  const exact = scored.filter((entry) => entry.tier === 0).sort((a, b) => b.popularity - a.popularity)
+  for (const entry of exact.slice(1)) entry.tier = 1
+  return scored.sort((a, b) => a.tier - b.tier || b.popularity - a.popularity).map(({ item }) => item)
+}
 
 export function convert(
   item: Listing,
@@ -141,6 +180,60 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
   function availability(path: string) {
     return get<Regional>(path + '/watch/providers').catch(() => undefined)
   }
+  function search(query: string, medium: Filter, page: number) {
+    return get<Page>('search/' + (medium === 'all' ? 'multi' : medium), {
+      page: String(page),
+      query,
+      include_adult: 'false',
+    })
+  }
+  function titles(data: Page, medium: Filter) {
+    return data.results.flatMap((item) => {
+      const media = item.media_type ?? medium
+      if (item.adult || (media !== 'tv' && media !== 'movie')) return []
+      return [{ item, type: media as Medium }]
+    })
+  }
+  async function suggestions(
+    query: string,
+    region: string,
+    prefs: Preferences,
+    mineOnly: boolean,
+    cancelled = () => false,
+  ) {
+    if (mineOnly && !prefs.subscriptions.length) return []
+    const candidates = titles(await search(query, 'all', 1), 'all')
+      .filter(({ item }) => item.title || item.name)
+      .map(({ item, type }) => ({
+        item,
+        type,
+        id: item.id,
+        title: item.title || item.name!,
+        popularity: item.popularity,
+      }))
+    const unique = new Map(candidates.map((candidate) => [key(candidate), candidate]))
+    const ranked = rankSuggestions([...unique.values()], query)
+    if (!mineOnly)
+      return ranked.slice(0, suggestionLimit).map(({ item, type }) => convert(item, type, region))
+
+    // Check only as many batches as needed while the user is still typing this query.
+    const included: Title[] = []
+    let failed = false
+    for (let i = 0; i < ranked.length && included.length < suggestionLimit; i += suggestionLimit) {
+      if (cancelled()) return []
+      const batch = await Promise.all(
+        ranked
+          .slice(i, i + suggestionLimit)
+          .map(async (candidate) =>
+            convert(candidate.item, candidate.type, region, await availability(key(candidate)), prefs),
+          ),
+      )
+      failed ||= batch.some((t) => t.unavailable)
+      included.push(...batch.filter((t) => matchesCollection(t, 'mine')))
+    }
+    if (failed && !included.length) throw new ApiError(502, 'Could not verify subscriptions.')
+    return included.slice(0, suggestionLimit)
+  }
   async function details(
     type: Medium,
     id: number,
@@ -186,11 +279,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
         (discover ? sources : [{}]).map(async (source) => {
           const params = { page: String(page) }
           const data = query
-            ? await get<Page>('search/' + (medium === 'all' ? 'multi' : medium), {
-                ...params,
-                query,
-                include_adult: 'false',
-              })
+            ? await search(query, medium, page)
             : discover
               ? await get<Page>('discover/' + medium, {
                   ...params,
@@ -199,11 +288,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
                   include_adult: 'false',
                 })
               : await get<Page>('trending/' + medium + '/week', params)
-          const matches = data.results.flatMap((item) => {
-            const media = item.media_type ?? medium
-            if (item.adult || (media !== 'tv' && media !== 'movie')) return []
-            return [{ item, type: media as Medium }]
-          })
+          const matches = titles(data, medium)
           return { matches, more: page < Math.min(data.total_pages, 500) }
         }),
       ),
@@ -236,5 +321,5 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     const filtered = free ? items.filter((t) => matchesCollection(t, collection)) : items
     return { items: query || free ? freeFirst(filtered) : filtered, more: pages.some((p) => p.more) }
   }
-  return { catalog, details, regions }
+  return { catalog, details, regions, suggestions }
 }

@@ -15,6 +15,7 @@ import { useData } from './data.ts'
 import type { Preferences } from './services.ts'
 
 type Library = {
+  mineOnly: boolean
   prefs: Preferences
   hasOptions: boolean
   params: string
@@ -69,7 +70,7 @@ function Save({ item, full = false }: { item: Title; full?: boolean }) {
   )
 }
 
-function Meta({ item }: { item: Title }) {
+export function Meta({ item }: { item: Title }) {
   return (
     <div className="meta">
       {!!item.rating && (

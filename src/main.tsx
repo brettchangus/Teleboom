@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bookmark,
@@ -6,18 +6,17 @@ import {
   CirclePlay,
   Globe2,
   Info,
-  Search,
   SearchX,
   Settings as Gear,
   Tv,
   TrendingUp,
-  X,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans/index.css'
 import './style.css'
 import { key, type Config, type Filter, type Results, type Title } from './catalog.ts'
 import { get, useData, useLocal, usePages } from './data.ts'
 import { Settings } from './Settings.tsx'
+import { SearchBox } from './SearchBox.tsx'
 import { defaults, matchesCollection, preferences, watchParams } from './services.ts'
 import { Card, Failure, LibraryContext, Loading, Modal, Shelf, TitleDialog } from './Titles.tsx'
 
@@ -51,63 +50,6 @@ function route() {
   return { query, view: (query ? 'search' : Object.hasOwn(nav, view) ? view : 'discover') as View }
 }
 
-function SearchBox({ query, go }: { query: string; go: Navigate }) {
-  const [value, set] = useState(query)
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (
-        e.key !== '/' ||
-        document.querySelector('dialog[open]') ||
-        document.activeElement === ref.current
-      )
-        return
-      e.preventDefault()
-      ref.current?.focus()
-    }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  }, [])
-  return (
-    <form
-      role="search"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (value.trim()) go('search', value.trim())
-        else ref.current?.focus()
-      }}
-    >
-      <Search className="magnifier" size={23} />
-      <input
-        type="text"
-        inputMode="search"
-        aria-label="Search movies and TV shows"
-        ref={ref}
-        placeholder="Search movies and TV shows..."
-        value={value}
-        maxLength={150}
-        onChange={(e) => set(e.target.value)}
-      />
-      {value && (
-        <button
-          type="button"
-          className="clear"
-          onClick={() => {
-            set('')
-            ref.current?.focus()
-          }}
-          aria-label="Clear search"
-        >
-          <X size={19} />
-        </button>
-      )}
-      <button className="action" type="submit">
-        Search
-      </button>
-    </form>
-  )
-}
-
 function Hero({ go }: { go: Navigate }) {
   const { open, hasOptions } = useContext(LibraryContext)
   return (
@@ -128,7 +70,7 @@ function Hero({ go }: { go: Navigate }) {
             </>
           )}
         </p>
-        <SearchBox query="" go={go} />
+        <SearchBox query="" onSearch={(term) => go('search', term)} />
         <div className="popular">
           Popular
           {suggestions.map((t) => (
@@ -286,16 +228,14 @@ function Browse({
   view,
   query,
   go,
-  mineOnly,
   setMineOnly,
 }: {
   view: Exclude<View, 'discover' | 'settings'>
   query: string
   go: Navigate
-  mineOnly: boolean
   setMineOnly: (enabled: boolean) => void
 }) {
-  const { region, sample, params, hasOptions, prefs } = useContext(LibraryContext)
+  const { region, sample, params, hasOptions, prefs, mineOnly } = useContext(LibraryContext)
   const [type, setType] = useState<Filter>(view === 'tv' || view === 'movie' ? view : 'all')
   const fixedCollection = view === 'free' || view === 'mine' || view === 'public'
   const subscriptions = view === 'mine' || (!fixedCollection && mineOnly)
@@ -314,7 +254,7 @@ function Browse({
 
   return (
     <div className="wrap browse">
-      <SearchBox key={query} query={query} go={go} />
+      <SearchBox key={query} query={query} onSearch={(term) => go('search', term)} />
       <div className="row results-head">
         <h1>{view === 'search' ? 'Results for “' + query + '”' : nav[view]}</h1>
         {!fixedCollection && (
@@ -430,6 +370,7 @@ function App({ config }: { config: Config }) {
         region,
         sample: config.sample,
         params: watchParams(region, prefs),
+        mineOnly,
         prefs,
         hasOptions,
       }}
@@ -482,14 +423,7 @@ function App({ config }: { config: Config }) {
         ) : view === 'discover' ? (
           <Home go={go} />
         ) : (
-          <Browse
-            key={view + query}
-            view={view}
-            query={query}
-            go={go}
-            mineOnly={mineOnly}
-            setMineOnly={setMineOnly}
-          />
+          <Browse key={view + query} view={view} query={query} go={go} setMineOnly={setMineOnly} />
         )}
       </main>
       <footer className="wrap">

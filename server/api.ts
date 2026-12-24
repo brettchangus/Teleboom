@@ -1,14 +1,22 @@
 import express from 'express'
 import { freeFirst, type Details, type Medium } from '../src/catalog.ts'
-import { ApiError, createTmdb, type Query } from './tmdb.ts'
+import { ApiError, createTmdb, rankSuggestions, suggestionLimit, type Query } from './tmdb.ts'
 import { preferences, offersFor, matchesCollection } from '../src/services.ts'
 import examples from './sample.json' with { type: 'json' }
 
 const sample = examples as Details[]
-const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
+function sampleMatches(query: string) {
+  const term = normalize(query)
+  return sample.filter((t) => normalize(t.title).includes(term))
+}
 function sampleCatalog({ type, free, query, page, prefs, collection }: Query) {
-  const matches = sample
-    .filter((t) => (type === 'all' || t.type === type) && normalize(t.title).includes(normalize(query)))
+  const matches = sampleMatches(query)
+    .filter((t) => type === 'all' || t.type === type)
     .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     .filter((t) => !free || matchesCollection(t, collection))
   const items = query || free ? freeFirst(matches) : matches
@@ -33,6 +41,20 @@ export function api(token?: string, apiKey?: string) {
       includeFree: req.query.includeFree === 'true',
     })
     next()
+  })
+  router.get('/suggestions', async (req, res) => {
+    const query = String(req.query.query ?? '').trim()
+    if (query.length > 150) throw new ApiError(400, 'Invalid search parameters.')
+    if (query.length < 2 || !normalize(query)) return res.json([])
+    const { region, prefs } = res.locals
+    const mineOnly = req.query.mineOnly === 'true'
+    if (live) {
+      return res.json(await live.suggestions(query, region, prefs, mineOnly, () => res.destroyed))
+    }
+    const matches = sampleMatches(query)
+      .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
+      .filter((t) => !mineOnly || matchesCollection(t, 'mine'))
+    res.json(rankSuggestions(matches, query).slice(0, suggestionLimit))
   })
   router.get('/catalog', async (req, res) => {
     const type = req.query.type ?? 'all'

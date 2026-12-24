@@ -148,7 +148,7 @@ nav button[aria-current]:after {
   position: relative;
   isolation: isolate;
   background: #110f1c;
-  overflow: hidden;
+  z-index: 2;
 }
 .hero:before,
 .hero:after {
@@ -198,6 +198,7 @@ h1 {
   letter-spacing: -0.015em;
 }
 form {
+  position: relative;
   width: min(47vw, 690px);
   background: rgba(32, 30, 45, 0.96);
   border: 1px solid #ffffff36;
@@ -229,6 +230,63 @@ input::placeholder {
 }
 .clear {
   color: var(--muted);
+}
+.suggestions {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 9px) -1px auto;
+  background: #1c1a28;
+  border: 1px solid #ffffff26;
+  border-radius: 15px;
+  padding: 6px;
+  box-shadow: 0 18px 44px #03020acc;
+  max-height: 48dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.suggestions [role='status'] {
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.suggestions [role='option'] {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+  padding: 7px 12px;
+  min-height: 65px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.suggestions [role='option']:hover {
+  background: #ffffff0e;
+}
+.suggestions [aria-selected='true'] {
+  background: #a276fc30;
+  box-shadow: inset 0 0 0 1px #b693ff66;
+}
+.suggestions img {
+  width: 34px;
+  height: 51px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.suggestions [role='option'] > svg {
+  justify-self: center;
+  color: var(--muted);
+}
+.suggestions strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+}
+.suggestions .meta {
+  margin-top: 3px;
+  font-size: 13px;
 }
 .action {
   background: #8757f5;
