@@ -1,4 +1,5 @@
 import express from 'express'
+import { lgRouter, netflixId } from './lg.ts'
 import {
   contentGroups,
   freeFirst,
@@ -16,6 +17,20 @@ import { preferences, offersFor, matchesCollection } from '../src/services.ts'
 import examples from './sample.json' with { type: 'json' }
 
 const sample = examples as Details[]
+// Verified against the Netflix listings for these series. The external
+// catalogs can omit shows where only selected seasons are licensed.
+const verifiedNetflix: Record<string, string> = {
+  'tv/549': '70155607', // Law & Order
+  'tv/15226': '80059132', // C.I.D.
+}
+const sampleNetflix: Record<string, string> = {
+  'tv/66732': '80057281',
+  'tv/1396': '70143836',
+  'tv/1402': '70177057',
+  'movie/12477': '557010',
+  'tv/93405': '81040344',
+  'tv/60059': '80021955',
+}
 const normalize = (s: string) =>
   s
     .normalize('NFD')
@@ -43,6 +58,14 @@ function sampleCatalog({ type, free, query, page, prefs, collection, genre, ...l
 export function api(token?: string, apiKey?: string) {
   const router = express.Router()
   const live = token || apiKey ? createTmdb(token, apiKey) : null
+  router.use(
+    '/lg',
+    lgRouter(async (type, id) => {
+      const key = type + '/' + id
+      if (verifiedNetflix[key]) return verifiedNetflix[key]
+      return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
+    }),
+  )
   router.get('/config', async (_req, res) => {
     const regions = live ? await live.regions() : [{ code: 'US', name: 'United States' }]
     res.json({ sample: !live, regions })

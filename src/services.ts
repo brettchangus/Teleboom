@@ -44,6 +44,17 @@ export interface Preferences {
   subscriptions: string[]
   includeFree: boolean
 }
+
+export function hasNetflix(offers: Offer[]) {
+  const netflix = services.find((s) => s.key === 'netflix')!
+  return offers.some(
+    (offer) =>
+      (offer.kind === 'included' || offer.kind === 'flatrate') &&
+      (offer.providerId != null
+        ? netflix.ids.includes(offer.providerId)
+        : [netflix.name, ...netflix.aliases].includes(offer.name)),
+  )
+}
 export const defaults: Preferences = { subscriptions: [], includeFree: false }
 export type Collection = 'mine' | 'public' | 'all'
 

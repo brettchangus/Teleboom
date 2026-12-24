@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Globe2, CirclePlay } from 'lucide-react'
 import { services, type Preferences } from './services.ts'
 import type { Config } from './catalog.ts'
+import { LgSettings } from './LgTv.tsx'
 
 type SettingsProps = {
   prefs: Preferences
@@ -20,7 +21,7 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
         <ArrowLeft size={17} /> Back
       </button>
       <h1>Settings</h1>
-      <p>Choose which services count as free to watch.</p>
+      <p>Manage your streaming services, TV and watch region.</p>
       <div className="preference-grid">
         <section>
           <div className="section-title">
@@ -59,6 +60,7 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
           })}
         </section>
         <div className="preference-side">
+          <LgSettings />
           <section>
             <h2>
               <CirclePlay />
@@ -103,7 +105,7 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
       </div>
       {!failed && (
         <small className="autosave">
-          <Check size={15} /> Changes save automatically in this browser.
+          <Check size={15} /> Preferences save in this browser. TV pairing stays on this computer.
         </small>
       )}
     </div>

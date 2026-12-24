@@ -12,7 +12,8 @@ import {
 } from 'lucide-react'
 import { key, kinds, labels, posterTag, type Title, type Details, type Limits } from './catalog.ts'
 import { useData } from './data.ts'
-import type { Preferences } from './services.ts'
+import { hasNetflix, type Preferences } from './services.ts'
+import { WatchOnTv } from './LgTv.tsx'
 
 type Library = {
   mineOnly: boolean
@@ -324,6 +325,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
               Availability by JustWatch{sample && ' · Sample listings'} · Follow the TMDB link for
               playback options.
             </small>
+            {hasNetflix(data.offers) && <WatchOnTv item={data} />}
             {data.unavailable && <Failure error="Availability could not be loaded." retry={retry} />}
             {!data.unavailable && !data.offers.length && (
               <p>

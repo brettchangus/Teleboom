@@ -1311,6 +1311,7 @@ select {
   margin-top: 10px;
 }
 .preference-grid {
+  align-items: start;
   margin-top: 32px;
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -1335,7 +1336,102 @@ select {
   display: grid;
   gap: 20px;
   min-width: 0;
-  grid-template-rows: auto 1fr;
+}
+.section-title .tv-paired {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #99f3c8;
+  background: #6cebb61a;
+}
+.tv-watch {
+  margin-top: 16px;
+  background: #a480ff0d;
+  border: 1px solid #b693ff35;
+  border-radius: 14px;
+  padding: 14px;
+}
+.tv-watch .lg-panel {
+  border-top: 1px solid var(--stroke);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.tv-watch .lg-panel h2 {
+  font-size: 18px;
+}
+.tv-controls,
+.tv-choices,
+.tv-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #ccc6d9;
+  font-size: 14px;
+}
+.tv-controls input {
+  flex: 1 1 132px;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 15px;
+  background: #101017;
+  border: 1px solid #ffffff36;
+  border-radius: 10px;
+}
+.tv-controls input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #ad8bff23;
+}
+.tv-controls .action,
+.tv-controls .outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+.tv-controls button:disabled {
+  opacity: 0.55;
+}
+.tv-text {
+  margin-left: auto;
+  color: #c7adff;
+  font-weight: 600;
+}
+.tv-text:hover {
+  color: white;
+}
+.tv-notice,
+.tv-manual,
+.tv-choices {
+  margin-top: 14px;
+}
+.tv-notice {
+  flex-wrap: nowrap;
+  line-height: 1.45;
+}
+.tv-choices button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+}
+.tv-choices button[aria-pressed='true'] {
+  color: #d6bfff;
+  border-color: var(--accent);
+}
+@media (max-width: 540px) {
+  .tv-controls input {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .lg-panel .tv-controls .action {
+    flex: 1;
+  }
 }
 .section-title,
 .service-control,

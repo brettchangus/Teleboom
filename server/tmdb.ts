@@ -470,5 +470,16 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     const ranked = genre ? rankGenre(filtered) : query || free ? freeFirst(filtered) : filtered
     return { items: ranked, more: pages.some((p) => p.more) }
   }
-  return { catalog, details, regions, suggestions }
+  async function titleLinks(type: Medium, id: number) {
+    const data = await get<{
+      homepage?: string | null
+      external_ids?: { wikidata_id?: string | null; imdb_id?: string | null }
+    }>(key({ type, id }), { append_to_response: 'external_ids' })
+    return {
+      homepage: data.homepage,
+      wikidata: data.external_ids?.wikidata_id,
+      imdb: data.external_ids?.imdb_id,
+    }
+  }
+  return { catalog, details, regions, suggestions, titleLinks }
 }

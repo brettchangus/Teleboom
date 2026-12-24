@@ -10,6 +10,19 @@ Open **Settings** from the header. Choose Netflix, YouTube TV, HBO MAX, Amazon P
 - **Include free services** adds both free and ad-supported options such as Kanopy and Pluto TV. These appear separately from your subscriptions. Some require a library card or account.
 - The **My Subscriptions** switch limits browsing, search and watchlist results to titles covered by at least one selected plan. Free services alone never qualify. This choice persists across pages and reloads. **Free to watch** still combines included titles and enabled free services.
 
+## Watch Netflix on an LG webOS TV
+
+Open Teleboom on the same computer that runs its server, using localhost or 127.0.0.1. Connect the computer and TV to the same home network. Turn on the TV and sign in to its Netflix app.
+
+1. In **Settings → LG TV**, choose **Find TV**. Select the correct address, or enter the TV’s local IPv4 address from its network settings. If the TV asks for permission to connect mobile apps, allow it.
+2. Choose **Pair TV** and accept the on-screen prompt with your remote. **Open Netflix** tests the app launch.
+3. Open a title that lists Netflix and choose **Watch on TV**. Teleboom requests that title in the TV’s Netflix app. You may need to select a profile, choose an episode, or press Play. Some versions only open Netflix.
+4. If a match is missing, choose **Options → Search Netflix**. Paste a Netflix title link or ID and choose **Send & save**. After the TV accepts the request, your browser remembers the numeric ID for that title. A watch link can point to a specific episode. Use **Forget link** to restore automatic matching.
+
+Teleboom checks verified title mappings and TMDB’s Netflix homepage link. If needed, it uses the exact IMDb ID with [Stremio WatchHub](https://watchhub.strem.io/manifest.json) and the Wikidata entity with [Wikidata’s Netflix ID](https://www.wikidata.org/wiki/Property:P1874). Conflicting matches require a manual choice. Successful automatic matches are cached for 15 minutes. Teleboom does not need your Netflix password. A TV acknowledgement confirms receipt of the request. Playback depends on your Netflix account and available seasons.
+
+Discovery uses LG webOS SSDP. The local server connects over port 3001 and stores the TV address, certificate fingerprint and pairing key in `~/.teleboom/lg-tv.json` under the server user's home directory. Use **Forget TV** to delete that local pairing and pair again if the address or certificate changes. Anyone using Teleboom on that computer can send Netflix launch requests to the paired TV.
+
 ## Start on Windows
 
 Use Node.js 24 or newer. In PowerShell, run
