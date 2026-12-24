@@ -23,13 +23,19 @@ export interface Title {
   id: number
   title: string
   year?: string
+  releaseDate?: string
+  latestSeasonDate?: string
+  contentRating?: string
   rating?: number
+  popularity?: number
+  voteCount?: number
   poster?: string
   backdrop?: string
   overview: string
   offers: Offer[]
   link: string
   unavailable?: boolean
+  theatreOnly?: boolean
 }
 export interface Details extends Title {
   genres: string[]
@@ -56,13 +62,65 @@ export function rank(t: Pick<Title, 'offers'>) {
 export function isFree(t: Title) {
   return rank(t) < kinds.indexOf('flatrate')
 }
-export function posterTag(t: Pick<Title, 'offers'>) {
+export function posterTag(t: Pick<Title, 'offers' | 'theatreOnly' | 'unavailable'>) {
+  if (t.theatreOnly && !t.unavailable && !t.offers.length) return 'theatre'
   const best = kinds[rank(t)]
   return best === 'rent' || best === 'free' || best === 'ads' ? best : undefined
 }
 export function freeFirst(items: Title[]) {
   // Preserve TMDB relevance within a tier, even after loading another page.
   return items.toSorted((a, b) => rank(a) - rank(b))
+}
+export function hasReleased(date: string | undefined, today: string) {
+  return !!date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today && Number.isFinite(Date.parse(date))
+}
+
+export const releaseYears = [2026, 2025, 2024, 2020, 2010, 2000]
+export const ratings = [10, 9, 8, 7, 6]
+export const contentGroups = [
+  { id: 'kids', label: 'TV-Y / TV-Y7', movie: [], tv: ['TV-Y', 'TV-Y7', 'TV-Y7-FV'] },
+  { id: 'g', label: 'G / TV-G', movie: ['G'], tv: ['TV-G'] },
+  { id: 'pg', label: 'PG / TV-PG', movie: ['PG'], tv: ['TV-PG'] },
+  { id: 'pg13', label: 'PG-13 / TV-14', movie: ['PG-13'], tv: ['TV-14'] },
+  { id: 'r', label: 'R / TV-MA', movie: ['R'], tv: ['TV-MA'] },
+  { id: 'nc17', label: 'NC-17', movie: ['NC-17'], tv: [] },
+]
+export function certificationsFor(type: Medium, selected: string[]) {
+  return contentGroups.filter((group) => selected.includes(group.id)).flatMap((group) => group[type])
+}
+
+export interface Limits {
+  minYear?: number
+  minRating?: number
+  contentRatings?: string[]
+}
+
+export function matchesLimits(
+  item: Pick<Title, 'type' | 'releaseDate' | 'latestSeasonDate' | 'rating' | 'contentRating'>,
+  { minYear, minRating, contentRatings }: Limits,
+  today: string,
+) {
+  if (minRating && (item.rating ?? 0) < minRating) return false
+  if (
+    contentRatings?.length &&
+    !certificationsFor(item.type, contentRatings).includes(item.contentRating ?? '')
+  )
+    return false
+  if (!minYear) return true
+  const recent = (date?: string) => hasReleased(date, today) && Number(date?.slice(0, 4)) >= minYear
+  return recent(item.releaseDate) || (item.type === 'tv' && recent(item.latestSeasonDate))
+}
+
+function genreScore({ popularity = 0, rating = 0, voteCount = 0 }: Title) {
+  // Start with 100 votes at 6/10 so a few perfect scores can't dominate.
+  const adjustedRating = (rating * voteCount + 6 * 100) / (voteCount + 100)
+  // Diminishing returns keep blockbuster counts from swamping the rating.
+  const interest = popularity / (popularity + 100)
+  const votes = voteCount / (voteCount + 2000)
+  return 0.4 * interest + 0.4 * (adjustedRating / 10) + 0.2 * votes
+}
+export function rankGenre(items: Title[]) {
+  return items.toSorted((a, b) => genreScore(b) - genreScore(a))
 }
 export function merge(previous: Title[], next: Title[]) {
   return [...new Map([...previous, ...next].map((t) => [key(t), t])).values()]

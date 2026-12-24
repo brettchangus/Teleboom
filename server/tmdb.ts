@@ -1,13 +1,19 @@
 import {
+  certificationsFor,
   freeFirst,
+  hasReleased,
+  matchesLimits,
+  rankGenre,
   key,
   tmdbKinds,
   type Title,
   type Medium,
   type Filter,
+  type Limits,
   type Details,
   type Results,
 } from '../src/catalog.ts'
+import { genres, type Genre } from '../src/genres.ts'
 
 import {
   defaults,
@@ -31,12 +37,20 @@ type Listing = {
   release_date?: string
   first_air_date?: string
   vote_average?: number
+  vote_count?: number
 }
 type Page = { results: Listing[]; total_pages: number }
 type Provider = { provider_id?: number; provider_name: string; logo_path?: string }
 type Availability = { link: string } & Partial<Record<(typeof tmdbKinds)[number], Provider[]>>
 type Regional = { results: Record<string, Availability> }
+type NowPlaying = { dates: { minimum: string; maximum: string } }
+type MovieRelease = { type: number; release_date: string; certification?: string }
+type ReleaseDates = { results: { iso_3166_1: string; release_dates: MovieRelease[] }[] }
+type ContentRatings = { results: { iso_3166_1: string; rating: string }[] }
 type Full = Listing & {
+  release_dates?: ReleaseDates
+  content_ratings?: ContentRatings
+  seasons?: { season_number: number; air_date: string | null }[]
   genres: { name: string }[]
   credits?: { cast: { name: string }[] }
   runtime?: number
@@ -44,7 +58,9 @@ type Full = Listing & {
   number_of_seasons?: number
 }
 type RegionData = { results: { iso_3166_1: string; english_name: string }[] }
-export interface Query {
+export interface Query extends Limits {
+  trending?: boolean
+  genre?: Genre
   type: Filter
   region: string
   page: number
@@ -102,6 +118,36 @@ export function rankSuggestions<T extends { title: string; popularity?: number }
   return scored.sort((a, b) => a.tier - b.tier || b.popularity - a.popularity).map(({ item }) => item)
 }
 
+// These groups use US classifications regardless of the streaming region.
+export function usMovieRating(data?: ReleaseDates) {
+  const releases = data?.results.find((r) => r.iso_3166_1 === 'US')?.release_dates ?? []
+  // Prefer the theatrical cut over alternate home releases.
+  for (const type of [3, 2, 4, 5, 6, 1]) {
+    const code = releases.find((r) => r.type === type && r.certification?.trim())?.certification
+    if (code) return code.trim().toUpperCase()
+  }
+}
+
+export function usTvRating(data?: ContentRatings) {
+  return data?.results
+    .find((r) => r.iso_3166_1 === 'US' && r.rating?.trim())
+    ?.rating.trim()
+    .toUpperCase()
+}
+
+function releaseDate(item: Listing, type: Medium) {
+  return type === 'movie' ? item.release_date : item.first_air_date
+}
+
+function latestSeasonDate(show: Pick<Full, 'seasons'>, today: string) {
+  let latest: string | undefined
+  for (const { season_number, air_date } of show.seasons ?? []) {
+    if (season_number > 0 && air_date && hasReleased(air_date, today) && (!latest || air_date > latest))
+      latest = air_date
+  }
+  return latest
+}
+
 export function convert(
   item: Listing,
   type: Medium,
@@ -110,15 +156,19 @@ export function convert(
   prefs: Preferences = defaults,
 ): Title {
   const info = data?.results[region]
+  const date = releaseDate(item, type)
   return {
     type,
     id: item.id,
     title: item.title || item.name || 'Untitled',
     overview: item.overview || '',
-    year: (item.release_date || item.first_air_date)?.slice(0, 4),
+    year: date?.slice(0, 4),
+    releaseDate: date,
     poster: art(item.poster_path),
     backdrop: art(item.backdrop_path, 'w1280'),
     rating: item.vote_average,
+    voteCount: item.vote_count,
+    popularity: item.popularity,
     link: info?.link || 'https://www.themoviedb.org/' + type + '/' + item.id + '/watch?locale=' + region,
     unavailable: !data,
     offers: offersFor(
@@ -179,6 +229,39 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
   }
   function availability(path: string) {
     return get<Regional>(path + '/watch/providers').catch(() => undefined)
+  }
+  async function inTheatres(id: number, region: string) {
+    // TMDB's Now Playing window can extend into next week. Check the
+    // actual regional dates for limited (2) or wide (3) theatrical releases.
+    const [{ dates }, { results }] = await Promise.all([
+      get<NowPlaying>('movie/now_playing', { region }),
+      get<ReleaseDates>('movie/' + id + '/release_dates'),
+    ])
+    const releases = results.find((r) => r.iso_3166_1 === region)?.release_dates ?? []
+    const today = new Date().toISOString().slice(0, 10)
+    let theatrical = false
+    for (const release of releases) {
+      const day = release.release_date.slice(0, 10)
+      if (day > today) continue
+      // An existing digital, physical, or TV release rules out exclusivity.
+      if ([4, 5, 6].includes(release.type)) return false
+      if ((release.type === 2 || release.type === 3) && day >= dates.minimum && day <= dates.maximum)
+        theatrical = true
+    }
+    return theatrical
+  }
+  async function withAvailability(
+    item: Listing,
+    type: Medium,
+    region: string,
+    data: Regional | undefined,
+    prefs: Preferences,
+  ) {
+    const title = convert(item, type, region, data, prefs)
+    // Use the unfiltered providers so a hidden free service still counts.
+    if (type === 'movie' && data && !tmdbKinds.some((kind) => data.results[region]?.[kind]?.length))
+      title.theatreOnly = await inTheatres(item.id, region).catch(() => false)
+    return title
   }
   function search(query: string, medium: Filter, page: number) {
     return get<Page>('search/' + (medium === 'all' ? 'multi' : medium), {
@@ -242,19 +325,26 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
   ): Promise<Details> {
     const path = key({ type, id })
     const [item, data] = await Promise.all([
-      get<Full>(path, { append_to_response: 'credits' }),
+      get<Full>(path, {
+        append_to_response: type === 'movie' ? 'credits,release_dates' : 'credits,content_ratings',
+      }),
       availability(path),
     ])
     return {
-      ...convert(item, type, region, data, prefs),
+      ...(await withAvailability(item, type, region, data, prefs)),
+      contentRating:
+        type === 'movie' ? usMovieRating(item.release_dates) : usTvRating(item.content_ratings),
       genres: item.genres.map((g) => g.name),
       cast: item.credits?.cast.slice(0, 5).map((c) => c.name) ?? [],
       runtime: item.runtime,
       episodes: item.number_of_episodes,
       seasons: item.number_of_seasons,
+      latestSeasonDate:
+        type === 'tv' ? latestSeasonDate(item, new Date().toISOString().slice(0, 10)) : undefined,
     }
   }
   async function catalog({
+    genre,
     type,
     region,
     page,
@@ -262,8 +352,18 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     free,
     prefs,
     collection,
+    minYear,
+    minRating,
+    contentRatings = [],
+    trending,
   }: Query): Promise<Results> {
-    const discover = free && !query
+    const byRating = contentRatings.length > 0
+    const codes = {
+      movie: certificationsFor('movie', contentRatings),
+      tv: certificationsFor('tv', contentRatings),
+    }
+    const discover = !query && (free || !!genre || (!trending && !!(minYear || minRating || byRating)))
+    const today = new Date().toISOString().slice(0, 10)
     const types: Filter[] = discover && type === 'all' ? ['movie', 'tv'] : [type]
     // Separate discover calls express an OR between selected subscriptions and
     // free services. Combining both filters in one TMDB request would require both.
@@ -275,23 +375,49 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       sources.push({ with_watch_monetization_types: 'free|ads' })
     if (free && !sources.length) return { items: [], more: false }
     const pages = await Promise.all(
-      types.flatMap((medium) =>
-        (discover ? sources : [{}]).map(async (source) => {
-          const params = { page: String(page) }
-          const data = query
-            ? await search(query, medium, page)
-            : discover
-              ? await get<Page>('discover/' + medium, {
-                  ...params,
-                  watch_region: region,
-                  ...source,
-                  include_adult: 'false',
-                })
-              : await get<Page>('trending/' + medium + '/week', params)
-          const matches = titles(data, medium)
-          return { matches, more: page < Math.min(data.total_pages, 500) }
-        }),
-      ),
+      types
+        .filter((medium) => !byRating || medium === 'all' || codes[medium].length)
+        .flatMap((medium) =>
+          (discover && free ? sources : [{}]).map(async (source) => {
+            const params = { page: String(page) }
+            const data = query
+              ? await search(query, medium, page)
+              : discover
+                ? await get<Page>('discover/' + medium, {
+                    ...params,
+                    watch_region: region,
+                    ...(byRating && medium !== 'all'
+                      ? { certification_country: 'US', certification: codes[medium].join('|') }
+                      : {}),
+                    ...(minRating ? { 'vote_average.gte': String(minRating) } : {}),
+                    ...(minYear && medium === 'movie'
+                      ? {
+                          'primary_release_date.gte': minYear + '-01-01',
+                          'primary_release_date.lte': today,
+                        }
+                      : {}),
+                    ...(minYear && medium === 'tv'
+                      ? { 'air_date.gte': minYear + '-01-01', 'air_date.lte': today }
+                      : {}),
+                    ...(genre && medium !== 'all'
+                      ? {
+                          with_genres: String(genres[genre][medium]),
+                          sort_by: 'popularity.desc',
+                          [medium === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte']:
+                            today,
+                        }
+                      : {}),
+                    ...source,
+                    include_adult: 'false',
+                  })
+                : await get<Page>('trending/' + medium + '/week', params)
+            const matches = titles(data, medium).filter(({ item, type }) => {
+              if (minRating && (item.vote_average ?? 0) < minRating) return false
+              return !genre || hasReleased(releaseDate(item, type), today)
+            })
+            return { matches, more: page < Math.min(data.total_pages, 500) }
+          }),
+        ),
     )
     // Interleave movie and TV discovery, skipping duplicates across sources.
     const byTitle = new Map<string, { item: Listing; type: Medium }>()
@@ -305,21 +431,44 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     const matches = [...byTitle.values()]
     const items: Title[] = []
     for (let i = 0; i < matches.length; i += 5) {
-      items.push(
-        ...(await Promise.all(
-          matches
-            .slice(i, i + 5)
-            .map(async ({ item, type }) =>
-              convert(item, type, region, await availability(key({ type, id: item.id })), prefs),
-            ),
-        )),
+      const batch = await Promise.all(
+        matches.slice(i, i + 5).map(async ({ item, type }) => {
+          const path = key({ type, id: item.id })
+          // Search and trending can't filter by certification. Also verify
+          // discovery matches because different cuts can have different ratings.
+          let contentRating: string | undefined
+          if (byRating) {
+            if (!codes[type].length) return
+            contentRating =
+              type === 'movie'
+                ? usMovieRating(await get<ReleaseDates>(path + '/release_dates'))
+                : usTvRating(await get<ContentRatings>(path + '/content_ratings'))
+            if (!contentRating || !codes[type].includes(contentRating)) return
+          }
+          const release = { type, releaseDate: releaseDate(item, type) }
+          let seasonDate: string | undefined
+          if (minYear && !matchesLimits(release, { minYear }, today)) {
+            if (type !== 'tv') return
+            // A recent episode alone isn't enough. Verify the season premiere,
+            // skipping this extra request when the series premiere already qualifies.
+            const show = await get<Pick<Full, 'seasons'>>(path)
+            seasonDate = latestSeasonDate(show, today)
+            if (!matchesLimits({ ...release, latestSeasonDate: seasonDate }, { minYear }, today)) return
+          }
+          const title = await withAvailability(item, type, region, await availability(path), prefs)
+          if (contentRating) title.contentRating = contentRating
+          if (seasonDate) title.latestSeasonDate = seasonDate
+          return title
+        }),
       )
+      items.push(...batch.filter((t): t is Title => !!t))
     }
     if (items.length && items.every((item) => item.unavailable)) {
       throw new ApiError(502, 'Watch providers could not be loaded. Please try again.')
     }
     const filtered = free ? items.filter((t) => matchesCollection(t, collection)) : items
-    return { items: query || free ? freeFirst(filtered) : filtered, more: pages.some((p) => p.more) }
+    const ranked = genre ? rankGenre(filtered) : query || free ? freeFirst(filtered) : filtered
+    return { items: ranked, more: pages.some((p) => p.more) }
   }
   return { catalog, details, regions, suggestions }
 }

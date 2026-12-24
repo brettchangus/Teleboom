@@ -77,9 +77,9 @@ header {
 nav,
 .brand,
 .row,
-.popular,
+.shortcuts > div,
 form,
-.filters,
+.filter-bar,
 .facts,
 .meta,
 .arrows,
@@ -302,14 +302,23 @@ input::placeholder {
 .action:hover {
   filter: brightness(1.12);
 }
-.popular {
+.shortcuts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 11px 13px;
   margin-top: 20px;
   color: #a8a4ba;
   font-weight: 500;
   font-size: 14px;
+}
+.shortcuts > span {
+  padding-top: 7px;
+}
+.shortcuts > div {
+  flex-wrap: wrap;
   gap: 10px;
 }
-.popular button,
+.shortcuts button,
 .filters button,
 .outline {
   border-radius: 999px;
@@ -320,10 +329,7 @@ input::placeholder {
   font-weight: 550;
   color: #dedce8;
 }
-.popular button:first-child {
-  margin-left: 3px;
-}
-.popular button:hover,
+.shortcuts button:hover,
 .outline:hover,
 .filters button:hover,
 .arrows button:enabled:hover,
@@ -555,9 +561,33 @@ h2 svg {
   border-radius: 6px;
   z-index: 1;
 }
+.certification {
+  border: 1px solid #ffffff60;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: white;
+  background: #0a0914d9;
+}
+.poster .certification {
+  position: absolute;
+  top: 13px;
+  left: 10px;
+  z-index: 1;
+}
 .poster-tag[data-kind='rent'] {
   background: #d2bbff;
   color: #24153b;
+}
+.poster-tag[data-kind='theatre'] {
+  display: inline-flex;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #ffda91;
+  color: #2c1b12;
+  box-shadow: 0 2px 6px #0004;
 }
 footer {
   gap: 22px;
@@ -620,8 +650,10 @@ footer button {
   transform: translateX(17px);
 }
 .filters {
-  gap: 10px;
   margin: 0 0 26px;
+}
+.filter-bar {
+  gap: 10px;
   flex-wrap: wrap;
 }
 .filters button,
@@ -636,6 +668,83 @@ small,
 }
 .filters small {
   margin-left: auto;
+}
+.filter-toggle,
+.active-limits,
+.active-limits button,
+.limit-row > div,
+.limit-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.filters .filter-toggle {
+  padding-inline: 14px;
+}
+.filter-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: #dfceff;
+}
+.filter-toggle span {
+  background: #8554ed;
+  color: white;
+  border-radius: 50%;
+  width: 19px;
+  line-height: 19px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.active-limits {
+  flex-wrap: wrap;
+}
+.active-limits button {
+  padding: 7px 12px;
+  background: #aa7cff20;
+  color: #d6bfff;
+  border-color: #ad87ff45;
+}
+.limit-panel {
+  background: #171620;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  padding: 20px;
+  margin-top: 15px;
+}
+.limit-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.limit-row + .limit-row {
+  margin-top: 14px;
+}
+.limit-row > div {
+  flex-wrap: wrap;
+}
+.limit-row button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  min-width: 56px;
+  padding: 7px 16px;
+}
+.limit-footer {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 17px;
+}
+.limit-footer button {
+  color: var(--accent);
+  background: none;
+  border: none;
+  font-size: inherit;
+  padding: 0;
+  white-space: nowrap;
 }
 .hint {
   text-align: center;
@@ -841,11 +950,14 @@ select {
   .hero .wrap {
     padding: 55px 0 78px;
   }
-  .popular {
+  .shortcuts {
     font-size: 13px;
+    gap: 9px 10px;
+  }
+  .shortcuts > div {
     gap: 7px;
   }
-  .popular button {
+  .shortcuts button {
     padding: 6px 10px;
   }
   .feature {
@@ -968,7 +1080,7 @@ select {
   input {
     font-size: 15px;
   }
-  .popular {
+  .shortcuts {
     margin-top: 15px;
   }
   .feature,
@@ -1016,6 +1128,32 @@ select {
   footer div {
     order: 3;
     width: 100%;
+  }
+  .filter-bar {
+    gap: 7px;
+  }
+  .filter-bar > button {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .filter-bar .filter-toggle {
+    padding-inline: 11px;
+    gap: 5px;
+  }
+  .limit-panel {
+    padding: 14px;
+  }
+  .limit-row {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .limit-row button {
+    min-width: 42px;
+    padding-inline: 11px;
+    font-size: 13px;
+  }
+  .limit-footer {
+    flex-wrap: wrap;
   }
   .filters small {
     width: 100%;
@@ -1087,8 +1225,16 @@ select {
     width: 88%;
     font-size: 15px;
   }
-  .popular button {
+  .shortcuts button {
     font-size: 12px;
+  }
+  .shortcuts .genre-links {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 290px;
+  }
+  .genre-links button {
+    padding-inline: 4px;
   }
   .meta {
     font-size: 12px;

@@ -1,0 +1,122 @@
+import { useId, useState, type ReactNode } from 'react'
+import { Check, SlidersHorizontal, Star, X } from 'lucide-react'
+import { contentGroups, ratings, releaseYears, type Limits, type Medium } from './catalog.ts'
+
+function Options({
+  label,
+  values,
+  selected,
+  select,
+}: {
+  label: string
+  values: number[]
+  selected?: number
+  select: (value?: number) => void
+}) {
+  return (
+    <div className="limit-row" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div>
+        {[...values, undefined].map((value) => (
+          <button key={value ?? 'all'} aria-pressed={value === selected} onClick={() => select(value)}>
+            {value ?? 'All'}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function TitleFilters({
+  children,
+  limits,
+  change,
+  note,
+  medium,
+}: {
+  children: ReactNode
+  limits: Limits
+  change: (limits: Limits) => void
+  note: string
+  medium?: Medium
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const id = useId()
+  const { minYear, minRating, contentRatings = [] } = limits
+  const groups = contentGroups.filter((group) => !medium || group[medium].length)
+  const selected = groups.filter((group) => contentRatings.includes(group.id))
+  const count = Number(!!minYear) + Number(!!minRating) + selected.length
+  function toggleGroup(id: string) {
+    const next = contentRatings.includes(id)
+      ? contentRatings.filter((value) => value !== id)
+      : [...contentRatings, id]
+    change({ ...limits, contentRatings: next })
+  }
+  const year = (minYear?: number) => change({ ...limits, minYear })
+  const rating = (minRating?: number) => change({ ...limits, minRating })
+  return (
+    <div className="filters">
+      <div className="filter-bar">
+        {children}
+        <button
+          className="filter-toggle"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <SlidersHorizontal size={16} /> Filters
+          {count > 0 && (
+            <span aria-label={count === 1 ? '1 active filter' : count + ' active filters'}>{count}</span>
+          )}
+        </button>
+        {count > 0 && (
+          <div className="active-limits">
+            {minYear && (
+              <button onClick={() => year()} aria-label="Clear release date filter">
+                {minYear}+ <X size={14} />
+              </button>
+            )}
+            {minRating && (
+              <button onClick={() => rating()} aria-label="Clear rating filter">
+                <Star size={13} fill="currentColor" /> {minRating}+ <X size={14} />
+              </button>
+            )}
+            {selected.map(({ id, label }) => (
+              <button key={id} onClick={() => toggleGroup(id)} aria-label={'Remove ' + label}>
+                {label} <X size={14} />
+              </button>
+            ))}
+          </div>
+        )}
+        {note && <small>{note}</small>}
+      </div>
+      <div id={id} className="limit-panel" hidden={!expanded}>
+        <Options label="Release Date" values={releaseYears} selected={minYear} select={year} />
+        <Options label="User Rating" values={ratings} selected={minRating} select={rating} />
+        <div className="limit-row" role="group" aria-label="Content Rating">
+          <span>Content Rating</span>
+          <div>
+            {groups.map(({ id, label }) => {
+              const active = contentRatings.includes(id)
+              return (
+                <button key={id} aria-pressed={active} onClick={() => toggleGroup(id)}>
+                  {active && <Check size={14} aria-hidden="true" />} {label}
+                </button>
+              )
+            })}
+            <button
+              aria-pressed={!contentRatings.length}
+              onClick={() => change({ ...limits, contentRatings: [] })}
+            >
+              All
+            </button>
+          </div>
+        </div>
+        <div className="limit-footer">
+          <span>Year and user rating are minimums. Select any combination of US content ratings.</span>
+          {count > 0 && <button onClick={() => change({})}>Reset filters</button>}
+        </div>
+      </div>
+    </div>
+  )
+}

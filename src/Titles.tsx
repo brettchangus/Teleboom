@@ -10,7 +10,7 @@ import {
   Star,
   X,
 } from 'lucide-react'
-import { key, kinds, labels, posterTag, type Title, type Details } from './catalog.ts'
+import { key, kinds, labels, posterTag, type Title, type Details, type Limits } from './catalog.ts'
 import { useData } from './data.ts'
 import type { Preferences } from './services.ts'
 
@@ -70,7 +70,9 @@ function Save({ item, full = false }: { item: Title; full?: boolean }) {
   )
 }
 
-export function Meta({ item }: { item: Title }) {
+export function Meta({ item, minYear }: { item: Title; minYear?: number }) {
+  const seasonYear = item.latestSeasonDate?.slice(0, 4)
+  const matchedSeason = minYear && seasonYear && Number(item.year ?? 0) < minYear
   return (
     <div className="meta">
       {!!item.rating && (
@@ -79,8 +81,16 @@ export function Meta({ item }: { item: Title }) {
           {item.rating.toFixed(1)}
         </span>
       )}
-      {item.year && <span>{item.year}</span>}
-      <span>{item.type === 'tv' ? 'TV Show' : 'Movie'}</span>
+      {matchedSeason ? (
+        <span title={item.year ? 'Series premiere in ' + item.year : undefined}>
+          {seasonYear} season
+        </span>
+      ) : (
+        <>
+          {item.year && <span>{item.year}</span>}
+          <span>{item.type === 'tv' ? 'TV Show' : 'Movie'}</span>
+        </>
+      )}
     </div>
   )
 }
@@ -99,28 +109,65 @@ function ProviderPreview({ item }: { item: Title }) {
   )
 }
 
-export function Card({ item, preview = false }: { item: Title; preview?: boolean }) {
+function MovieCamera() {
+  return (
+    <svg width="20" height="17" viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="2.75">
+        <circle cx="5" cy="4" r="2.625" />
+        <circle cx="14" cy="4" r="2.625" />
+      </g>
+      <rect x="1" y="9" width="16" height="11" rx="2.5" />
+      <path d="M18.5 12 23 9.5q1-.5 1 .7v8.6q0 1.2-1 .7L18.5 17Z" />
+    </svg>
+  )
+}
+
+export function Card({
+  item,
+  preview = false,
+  limits,
+}: {
+  item: Title
+  preview?: boolean
+  limits?: Limits
+}) {
   const { open } = useContext(LibraryContext)
   const [broken, setBroken] = useState(false)
   const tag = posterTag(item)
+  const theatreLabel = tag === 'theatre' ? 'Only in theatres' : undefined
   return (
     <article className="card">
-      <button className="title-link" onClick={() => open(item)} aria-label={'View ' + item.title}>
+      <button
+        className="title-link"
+        onClick={() => open(item)}
+        aria-label={'View ' + item.title + (theatreLabel ? ', ' + theatreLabel : '')}
+      >
         <div className="poster">
           {item.poster && !broken ? (
             <img src={item.poster} alt="" loading="lazy" onError={() => setBroken(true)} />
           ) : (
             <Clapperboard size={42} />
           )}
+          {!!limits?.contentRatings?.length && item.contentRating && (
+            <span className="certification" title="US content rating">
+              {item.contentRating}
+            </span>
+          )}
           {tag && (
-            <span className="poster-tag" data-kind={tag}>
-              {tag === 'ads' && !preview ? labels.free : labels[tag]}
+            <span className="poster-tag" data-kind={tag} title={theatreLabel}>
+              {tag === 'theatre' ? (
+                <MovieCamera />
+              ) : tag === 'ads' && !preview ? (
+                labels.free
+              ) : (
+                labels[tag]
+              )}
             </span>
           )}
         </div>
         <strong>{item.title}</strong>
-        <Meta item={item} />
-        {preview && <ProviderPreview item={item} />}
+        <Meta item={item} minYear={limits?.minYear} />
+        {preview && !theatreLabel && <ProviderPreview item={item} />}
       </button>
       <Save item={item} />
     </article>
@@ -233,6 +280,11 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
         </div>
         <div className="facts">
           <Meta item={title} />
+          {title.contentRating && (
+            <strong className="certification" title="US content rating">
+              {title.contentRating}
+            </strong>
+          )}
           {!!runtime && (
             <span>
               {Math.floor(runtime / 60) || ''}
@@ -274,7 +326,11 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
             </small>
             {data.unavailable && <Failure error="Availability could not be loaded." retry={retry} />}
             {!data.unavailable && !data.offers.length && (
-              <p>No providers match your settings in this region.</p>
+              <p>
+                {data.theatreOnly
+                  ? 'Only in theatres.'
+                  : 'No providers match your settings in this region.'}
+              </p>
             )}
             {kinds.map((kind) => {
               const offers = data.offers.filter((o) => o.kind === kind)

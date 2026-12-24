@@ -5,7 +5,16 @@ import { existsSync } from 'node:fs'
 import express from 'express'
 import { api } from '../server/api.ts'
 import { createTmdb, convert, type Query } from '../server/tmdb.ts'
-import { key, isFree, freeFirst, merge, posterTag, type Kind, type Results } from '../src/catalog.ts'
+import {
+  key,
+  isFree,
+  freeFirst,
+  merge,
+  posterTag,
+  rankGenre,
+  type Kind,
+  type Results,
+} from '../src/catalog.ts'
 import sample from '../server/sample.json' with { type: 'json' }
 
 import { defaults, offersFor, preferences, services } from '../src/services.ts'
@@ -47,6 +56,63 @@ test('poster badges show Rent only when there is no streaming option', () => {
   assert.equal(tag('ads', 'rent'), 'ads')
   assert.equal(tag('buy'), undefined)
   assert.equal(tag(), undefined)
+})
+
+test('theatre pills require a current regional cinema release and no home viewing options', async () => {
+  const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10)
+  const release = (type: number, offset = -1) => ({ type, release_date: day(offset) + 'T00:00:00Z' })
+  const dates: Record<number, ReturnType<typeof release>[]> = {
+    1: [release(3), release(4, 14)],
+    2: [release(2)],
+    3: [release(3, 2)],
+    4: [release(3, -120)],
+    5: [release(1)],
+    6: [release(3), release(4)],
+  }
+  const providers: Record<number, object> = {
+    7: { rent: [subscription] },
+    8: { free: [free] },
+    9: { buy: [subscription] },
+    10: { flatrate: [subscription] },
+  }
+  const lookups: number[] = []
+  const client = createTmdb('test', undefined, async (url) => {
+    const path = new URL(String(url)).pathname
+    const id = Number(path.split('/')[3])
+    if (path.endsWith('/search/multi'))
+      return Response.json({
+        results: Array.from({ length: 13 }, (_, i) => ({
+          id: i + 1,
+          media_type: i === 12 ? 'tv' : 'movie',
+        })),
+        total_pages: 1,
+      })
+    if (path.endsWith('/watch/providers'))
+      return id === 11
+        ? new Response(null, { status: 503 })
+        : Response.json({ results: providers[id] ? { US: providers[id] } : {} })
+    if (path.endsWith('/now_playing'))
+      return Response.json({ dates: { minimum: day(-35), maximum: day(6) } })
+    if (path.endsWith('/release_dates')) {
+      lookups.push(id)
+      if (id === 12) return new Response(null, { status: 503 })
+      return Response.json({ results: [{ iso_3166_1: 'US', release_dates: dates[id] ?? [release(3)] }] })
+    }
+    return Response.json({ id, title: 'Test', genres: [] })
+  })
+  const { items } = await client.catalog({ ...query, prefs: defaults })
+  assert.deepEqual(items.filter((item) => posterTag(item) === 'theatre').map(key), [
+    'movie/1',
+    'movie/2',
+  ])
+  assert.equal(posterTag(items.find((item) => item.id === 7)!), 'rent')
+  assert.equal(items.find((item) => item.id === 11)?.unavailable, true)
+  assert.equal((await client.details('movie', 1, 'US')).theatreOnly, true)
+  assert.equal((await client.details('movie', 1, 'CA')).theatreOnly, false)
+  assert.deepEqual(
+    lookups.sort((a, b) => a - b),
+    [1, 2, 3, 4, 5, 6, 12],
+  )
 })
 
 test('offers order, region isolation and unavailable state', () => {
@@ -170,7 +236,7 @@ test('live search uses TMDB, excludes people, caches requests and merges credits
       return Response.json({ results: { US: { link, flatrate: [subscription] } } })
     if (u.pathname === '/3/tv/1/watch/providers') return Response.json(listing)
     assert.equal(u.pathname, '/3/tv/1')
-    assert.equal(u.searchParams.get('append_to_response'), 'credits')
+    assert.equal(u.searchParams.get('append_to_response'), 'credits,content_ratings')
     return Response.json({
       id: 1,
       name: 'Night Show',
@@ -234,6 +300,233 @@ test('free discovery requests the selected region for each medium and checks act
   assert.deepEqual(results.items.map(key), ['tv/1'])
 })
 
+test('multi-select applies either US certification, checks actual ratings and preserves region', async () => {
+  const requests: URL[] = []
+  const client = createTmdb('test', undefined, async (url) => {
+    const u = new URL(String(url))
+    requests.push(u)
+    if (u.pathname.includes('/discover/'))
+      return Response.json({
+        results: [1, 2, 3, 4].map((id) => ({ id, vote_average: 8 })),
+        total_pages: 1,
+      })
+    const id = Number(u.pathname.split('/')[3])
+    if (u.pathname.endsWith('/watch/providers'))
+      return Response.json({ results: { CA: { link, rent: [subscription] } } })
+    if (u.pathname.endsWith('/release_dates'))
+      return Response.json({
+        results: [
+          { iso_3166_1: 'CA', release_dates: [{ type: 3, certification: 'R' }] },
+          {
+            iso_3166_1: 'US',
+            release_dates: [
+              { type: 4, certification: 'PG' },
+              { type: 3, certification: ['PG-13', 'R', 'G', 'NR'][id - 1] },
+            ],
+          },
+        ],
+      })
+    return Response.json({
+      results: [
+        { iso_3166_1: 'CA', rating: 'TV-MA' },
+        { iso_3166_1: 'US', rating: ['TV-14', 'TV-MA', 'TV-Y7-FV', ''][id - 1] },
+      ],
+    })
+  })
+  const filters = { ...query, query: '', region: 'CA', minRating: 8, contentRatings: ['r', 'pg13'] }
+  const results = await client.catalog(filters)
+  assert.deepEqual(
+    results.items.map((t) => t.contentRating),
+    ['PG-13', 'TV-14', 'R', 'TV-MA'],
+  )
+  assert.ok(results.items.every((t) => posterTag(t) === 'rent'))
+  const discovery = requests.filter((u) => u.pathname.includes('/discover/'))
+  assert.deepEqual(
+    discovery.map((u) => u.searchParams.get('certification')),
+    ['PG-13|R', 'TV-14|TV-MA'],
+  )
+  assert.ok(
+    discovery.every(
+      (u) =>
+        u.searchParams.get('certification_country') === 'US' &&
+        u.searchParams.get('watch_region') === 'CA',
+    ),
+  )
+  assert.equal(requests.filter((u) => u.pathname.includes('/watch/providers')).length, 4)
+  const kids = await client.catalog({ ...filters, contentRatings: ['kids'] })
+  assert.deepEqual(kids.items.map(key), ['tv/3'])
+})
+
+test('search uses content groups only when selected and details include the US rating', async () => {
+  const releases = {
+    results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, certification: 'PG-13' }] }],
+  }
+  const client = createTmdb('test', undefined, async (url) => {
+    const u = new URL(String(url))
+    if (u.pathname.endsWith('/search/multi'))
+      return Response.json({
+        results: [
+          { media_type: 'movie', id: 1 },
+          { media_type: 'tv', id: 2 },
+        ],
+        total_pages: 1,
+      })
+    if (u.pathname.endsWith('/watch/providers')) return Response.json(listing)
+    if (u.pathname.endsWith('/release_dates')) return Response.json(releases)
+    if (u.pathname.endsWith('/content_ratings')) return Response.json({ results: [] })
+    return Response.json({ id: 1, genres: [], release_dates: releases })
+  })
+  assert.equal((await client.catalog(query)).items.length, 2)
+  assert.deepEqual((await client.catalog({ ...query, contentRatings: ['pg13', 'r'] })).items.map(key), [
+    'movie/1',
+  ])
+  assert.equal((await client.details('movie', 1, 'US')).contentRating, 'PG-13')
+})
+
+test('catalog limits use inclusive ratings and actual movie or regular season premieres', async () => {
+  const calls: string[] = []
+  const client = createTmdb('test', undefined, async (url) => {
+    const path = new URL(String(url)).pathname
+    calls.push(path)
+    if (path === '/3/search/multi')
+      return Response.json({
+        results: [
+          { id: 1, media_type: 'movie', release_date: '2024-01-01', vote_average: 8 },
+          { id: 2, media_type: 'movie', release_date: '2023-12-31', vote_average: 9 },
+          { id: 3, media_type: 'tv', first_air_date: '2010-09-01', vote_average: 8.3 },
+          { id: 4, media_type: 'tv', first_air_date: '2019-09-01', vote_average: 9 },
+          { id: 5, media_type: 'tv', first_air_date: '2024-04-01', vote_average: 7.999 },
+          { id: 6, media_type: 'tv', first_air_date: '2024-04-01', vote_average: 10 },
+          { id: 7, media_type: 'movie', release_date: '2999-04-01', vote_average: 10 },
+        ],
+        total_pages: 1,
+      })
+    if (path.endsWith('/watch/providers')) return Response.json(listing)
+    return Response.json({
+      id: Number(path.split('/').at(-1)),
+      genres: [],
+      seasons: [
+        { season_number: 3, air_date: '2999-01-01' },
+        { season_number: 2, air_date: path.endsWith('/3') ? '2024-01-01' : '2023-01-02' },
+        { season_number: 1, air_date: '2020-01-02' },
+        { season_number: 0, air_date: '2025-01-01' },
+        { season_number: 4, air_date: null },
+      ],
+    })
+  })
+  const filters = { ...query, minYear: 2024, minRating: 8 }
+  const results = await client.catalog(filters)
+  assert.deepEqual(results.items.map(key), ['movie/1', 'tv/3', 'tv/6'])
+  assert.equal(results.items[1].latestSeasonDate, '2024-01-01')
+  assert.ok(!calls.includes('/3/tv/6'))
+  assert.equal(calls.filter((path) => path.endsWith('/watch/providers')).length, 3)
+  assert.deepEqual((await client.catalog({ ...filters, minRating: 10 })).items.map(key), ['tv/6'])
+  assert.equal((await client.details('tv', 3, 'US')).latestSeasonDate, '2024-01-01')
+})
+
+test('filtered discovery forwards limits without excluding returning shows by original year', async () => {
+  const urls: URL[] = []
+  const client = createTmdb('test', undefined, async (url) => {
+    urls.push(new URL(String(url)))
+    return Response.json({ results: [], total_pages: 0 })
+  })
+  await client.catalog({ ...query, query: '', genre: 'crime', page: 2, minYear: 2025, minRating: 7 })
+  assert.equal(urls.length, 2)
+  const [movie, tv] = urls.map((url) => url.searchParams)
+  assert.equal(movie.get('primary_release_date.gte'), '2025-01-01')
+  assert.equal(tv.get('air_date.gte'), '2025-01-01')
+  assert.equal(tv.has('first_air_date.gte'), false)
+  for (const params of [movie, tv]) {
+    assert.equal(params.get('vote_average.gte'), '7')
+    assert.equal(params.get('page'), '2')
+    assert.equal(params.get('with_genres'), '80')
+  }
+})
+
+test('genre scoring rewards each signal and discounts ratings based on few votes', () => {
+  const base = { ...convert({ id: 1 }, 'movie', 'US'), rating: 7, voteCount: 1000, popularity: 100 }
+  for (const change of [{ rating: 8 }, { voteCount: 3000 }, { popularity: 150 }]) {
+    const better = { ...base, ...change, id: 2 }
+    assert.deepEqual(rankGenre([base, better]).map(key), ['movie/2', 'movie/1'])
+  }
+  const unproven = { ...base, id: 3, voteCount: 1, rating: 10, popularity: 120 }
+  const popular = { ...base, id: 4, rating: 4, popularity: 180 }
+  const nextPage = { ...base, id: 5, rating: 9, voteCount: 5000, popularity: 90 }
+  const combined = merge([base, unproven, popular], [nextPage])
+  assert.deepEqual(rankGenre(combined).map(key), ['movie/5', 'movie/1', 'movie/4', 'movie/3'])
+})
+
+test('genre discovery ranks released titles across media and skips undated and future releases', async () => {
+  const calls: URL[] = []
+  const providers: string[] = []
+  const today = new Date().toISOString().slice(0, 10)
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  const client = createTmdb('example', undefined, async (url) => {
+    const u = new URL(String(url))
+    if (u.pathname.includes('/discover/')) {
+      calls.push(u)
+      const tv = u.pathname.endsWith('/tv')
+      const field = tv ? 'first_air_date' : 'release_date'
+      return Response.json({
+        results: [
+          {
+            id: 9,
+            popularity: tv ? 90 : 100,
+            vote_count: tv ? 3500 : 8,
+            vote_average: tv ? 8 : 6,
+            [field]: today,
+          },
+          { id: 10, adult: true, [field]: today },
+          { id: 11, [field]: tomorrow, popularity: 1000 },
+          { id: 12, [field]: '' },
+          { id: 13 },
+        ],
+        total_pages: tv ? 3 : 2,
+      })
+    }
+    providers.push(u.pathname)
+    return Response.json({
+      results: { US: { link, flatrate: [{ provider_id: 8, provider_name: 'Netflix' }] } },
+    })
+  })
+  const options: Query = { ...query, query: '', genre: 'sci-fi', page: 2 }
+  const all = await client.catalog(options)
+  assert.deepEqual(all.items.map(key), ['tv/9', 'movie/9'])
+  assert.equal(all.items[0].voteCount, 3500)
+  assert.equal(all.items[0].releaseDate, today)
+  assert.deepEqual(providers.sort(), ['/3/movie/9/watch/providers', '/3/tv/9/watch/providers'])
+  assert.equal(calls[0].searchParams.get('primary_release_date.lte'), today)
+  assert.equal(calls[1].searchParams.get('first_air_date.lte'), today)
+  assert.equal(all.more, true)
+  assert.deepEqual(
+    calls.map((u) => [u.pathname, u.searchParams.get('with_genres')]),
+    [
+      ['/3/discover/movie', '878'],
+      ['/3/discover/tv', '10765'],
+    ],
+  )
+  for (const url of calls) {
+    assert.equal(url.searchParams.get('sort_by'), 'popularity.desc')
+    assert.equal(url.searchParams.get('page'), '2')
+    assert.equal(url.searchParams.has('with_watch_providers'), false)
+    assert.equal(url.searchParams.has('with_watch_monetization_types'), false)
+  }
+  const mine = await client.catalog({
+    ...options,
+    type: 'movie',
+    genre: 'fantasy',
+    free: true,
+    collection: 'mine',
+    prefs: { subscriptions: ['netflix'], includeFree: true },
+  })
+  assert.deepEqual(mine.items.map(key), ['movie/9'])
+  assert.equal(mine.more, false)
+  assert.equal(calls.length, 3)
+  assert.equal(calls[2].searchParams.get('with_genres'), '14')
+  assert.equal(calls[2].searchParams.get('watch_region'), 'US')
+  assert.equal(calls[2].searchParams.get('with_watch_providers'), '8|175|1796')
+})
+
 test('invalid credential errors are sanitized and failed requests can retry', async () => {
   let count = 0
   const client = createTmdb('sample-secret', undefined, async () =>
@@ -268,6 +561,33 @@ test('sample API supports search, filtering, pagination, detail pages and input 
   assert.deepEqual(await suggest('query=d'), [])
   assert.equal((await call('suggestions?query=' + 'x'.repeat(151))).status, 400)
   const catalog = async (params: string): Promise<Results> => (await call('catalog?' + params)).json()
+  const returning = await catalog('query=Stranger&type=tv&minYear=2025&minRating=8')
+  const both = await catalog('contentRatings=r,pg13&type=tv&minYear=2025&minRating=8')
+  assert.deepEqual([...new Set(both.items.map((t) => t.contentRating))].sort(), ['TV-14', 'TV-MA'])
+  assert.equal((await catalog('query=Stranger&contentRatings=r')).items.length, 0)
+  assert.deepEqual(
+    returning.items.map((t) => t.title),
+    ['Stranger Things'],
+  )
+  assert.equal((await catalog('query=Stranger&minYear=2026')).items.length, 0)
+  assert.equal((await catalog('query=Stranger&minRating=9')).items.length, 0)
+  for (const [genre, movie, tv] of [
+    ['sci-fi', 'Science Fiction', 'Sci-Fi & Fantasy'],
+    ['fantasy', 'Fantasy', 'Sci-Fi & Fantasy'],
+    ['drama', 'Drama', 'Drama'],
+    ['crime', 'Crime', 'Crime'],
+    ['comedy', 'Comedy', 'Comedy'],
+    ['action', 'Action', 'Action & Adventure'],
+  ]) {
+    const results = await catalog('genre=' + genre)
+    const expected = sample.filter((item) => item.genres.includes(item.type === 'movie' ? movie : tv))
+    assert.deepEqual(results.items.map(key), rankGenre(expected as Results['items']).map(key))
+  }
+  const crime = await catalog('genre=crime&type=tv&free=true&collection=mine&subscriptions=netflix')
+  assert.deepEqual(
+    crime.items.map((t) => t.title),
+    ['Breaking Bad', 'Better Call Saul'],
+  )
   const all = merge((await catalog('')).items, (await catalog('page=2')).items)
   assert.equal(all.length, 34)
   assert.equal((await catalog('free=true')).items.length, 0)
@@ -294,6 +614,11 @@ test('sample API supports search, filtering, pagination, detail pages and input 
   for (const path of [
     'catalog?region=CA',
     'catalog?type=people',
+    'catalog?genre=unknown',
+    'catalog?minYear=2001',
+    'catalog?minRating=11',
+    'catalog?contentRatings=pg13,invalid',
+    'catalog?genre=crime&query=night',
     'catalog?page=-2',
     'title/movie/abc',
   ]) {

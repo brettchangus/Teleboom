@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { freeFirst, merge, type Results, type Title } from './catalog.ts'
+import { merge, type Results, type Title } from './catalog.ts'
 
 export async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch('/api/' + url, { signal })
@@ -33,13 +33,13 @@ export function useData<T>(url: string | null) {
 }
 
 // The results view is remounted with a new key whenever its query changes.
-export function usePages(url: string, ranked: boolean) {
+export function usePages(url: string) {
   const [page, advance] = useState(1)
   const [items, update] = useState<Title[]>([])
   const { data, error, retry } = useData<Results>(url + '&page=' + page)
   const combined = data ? merge(items, data.items) : items
   return {
-    items: ranked ? freeFirst(combined) : combined,
+    items: combined,
     error,
     retry,
     loading: !data && !error,

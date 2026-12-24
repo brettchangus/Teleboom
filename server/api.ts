@@ -1,5 +1,16 @@
 import express from 'express'
-import { freeFirst, type Details, type Medium } from '../src/catalog.ts'
+import {
+  contentGroups,
+  freeFirst,
+  hasReleased,
+  matchesLimits,
+  rankGenre,
+  releaseYears,
+  ratings,
+  type Details,
+  type Medium,
+} from '../src/catalog.ts'
+import { genreName, isGenre } from '../src/genres.ts'
 import { ApiError, createTmdb, rankSuggestions, suggestionLimit, type Query } from './tmdb.ts'
 import { preferences, offersFor, matchesCollection } from '../src/services.ts'
 import examples from './sample.json' with { type: 'json' }
@@ -14,12 +25,18 @@ function sampleMatches(query: string) {
   const term = normalize(query)
   return sample.filter((t) => normalize(t.title).includes(term))
 }
-function sampleCatalog({ type, free, query, page, prefs, collection }: Query) {
+function sampleCatalog({ type, free, query, page, prefs, collection, genre, ...limits }: Query) {
+  const today = new Date().toISOString().slice(0, 10)
   const matches = sampleMatches(query)
     .filter((t) => type === 'all' || t.type === type)
+    .filter((t) => matchesLimits(t, limits, today))
+    .filter(
+      (t) =>
+        !genre || (hasReleased(t.releaseDate, today) && t.genres.includes(genreName(genre, t.type))),
+    )
     .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     .filter((t) => !free || matchesCollection(t, collection))
-  const items = query || free ? freeFirst(matches) : matches
+  const items = genre ? rankGenre(matches) : query || free ? freeFirst(matches) : matches
   return { items: items.slice((page - 1) * 20, page * 20), more: page * 20 < items.length }
 }
 
@@ -60,8 +77,17 @@ export function api(token?: string, apiKey?: string) {
     const type = req.query.type ?? 'all'
     const query = String(req.query.query ?? '').trim()
     const page = Number(req.query.page ?? 1)
+    const genre = req.query.genre
+    const minYear = req.query.minYear === undefined ? undefined : Number(req.query.minYear)
+    const minRating = req.query.minRating === undefined ? undefined : Number(req.query.minRating)
+    const contentRatings = req.query.contentRatings ? String(req.query.contentRatings).split(',') : []
+    if (genre !== undefined && (typeof genre !== 'string' || !isGenre(genre) || query))
+      throw new ApiError(400, 'Invalid genre filter.')
     if (
       (type !== 'movie' && type !== 'tv' && type !== 'all') ||
+      (minYear !== undefined && !releaseYears.includes(minYear)) ||
+      (minRating !== undefined && !ratings.includes(minRating)) ||
+      contentRatings.some((id) => !contentGroups.some((group) => group.id === id)) ||
       query.length > 150 ||
       !Number.isInteger(page) ||
       page < 1 ||
@@ -71,6 +97,11 @@ export function api(token?: string, apiKey?: string) {
     }
     const options: Query = {
       type,
+      trending: req.query.trending === 'true',
+      minYear,
+      minRating,
+      contentRatings,
+      genre,
       query,
       page,
       region: res.locals.region,

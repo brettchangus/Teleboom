@@ -13,10 +13,22 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans/index.css'
 import './style.css'
-import { key, type Config, type Filter, type Results, type Title } from './catalog.ts'
+import {
+  freeFirst,
+  matchesLimits,
+  rankGenre,
+  key,
+  type Config,
+  type Filter,
+  type Limits,
+  type Results,
+  type Title,
+} from './catalog.ts'
+import { genreName, genres, isGenre, type Genre } from './genres.ts'
 import { get, useData, useLocal, usePages } from './data.ts'
 import { Settings } from './Settings.tsx'
 import { SearchBox } from './SearchBox.tsx'
+import { TitleFilters } from './TitleFilters.tsx'
 import { defaults, matchesCollection, preferences, watchParams } from './services.ts'
 import { Card, Failure, LibraryContext, Loading, Modal, Shelf, TitleDialog } from './Titles.tsx'
 
@@ -31,7 +43,7 @@ const nav = {
   mine: 'My Subscriptions',
   public: 'Free services',
 }
-type View = keyof typeof nav | 'search'
+type View = keyof typeof nav | 'search' | Genre
 type Navigate = (view: View, query?: string) => void
 const suggestions = ['Dune', 'Breaking Bad', 'Inception', 'The Matrix']
 const feature: Title = {
@@ -46,6 +58,8 @@ const feature: Title = {
 function route() {
   const params = new URLSearchParams(location.search)
   const query = params.get('q')?.trim().slice(0, 150) || ''
+  const genre = params.get('genre') ?? ''
+  if (!query && isGenre(genre)) return { query, view: genre }
   const view = params.get('view') ?? ''
   return { query, view: (query ? 'search' : Object.hasOwn(nav, view) ? view : 'discover') as View }
 }
@@ -71,13 +85,25 @@ function Hero({ go }: { go: Navigate }) {
           )}
         </p>
         <SearchBox query="" onSearch={(term) => go('search', term)} />
-        <div className="popular">
-          Popular
-          {suggestions.map((t) => (
-            <button key={t} onClick={() => go('search', t)}>
-              {t}
-            </button>
-          ))}
+        <div className="shortcuts">
+          <span>Popular</span>
+          <div className="popular">
+            {suggestions.map((t) => (
+              <button key={t} onClick={() => go('search', t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <span>Genre</span>
+          <div className="genre-links" role="group" aria-label="Genre">
+            {Object.keys(genres)
+              .filter(isGenre)
+              .map((genre) => (
+                <button key={genre} onClick={() => go(genre)}>
+                  {genres[genre].label}
+                </button>
+              ))}
+          </div>
         </div>
         <button className="feature" onClick={() => open(feature)}>
           <Info size={15} /> {feature.title}
@@ -148,14 +174,22 @@ function Empty({ children }: { children: string }) {
   )
 }
 
-function ResultGrid({ url, ranked }: { url: string; ranked: boolean }) {
-  const { items, loading, more, next, error, retry } = usePages(url, ranked)
+function ResultGrid({
+  url,
+  sort,
+  limits,
+}: {
+  url: string
+  sort?: (items: Title[]) => Title[]
+  limits: Limits
+}) {
+  const { items, loading, more, next, error, retry } = usePages(url)
   return (
     <>
       {!!items.length && (
         <div className="grid">
-          {items.map((t) => (
-            <Card preview item={t} key={key(t)} />
+          {(sort ? sort(items) : items).map((t) => (
+            <Card preview item={t} key={key(t)} limits={limits} />
           ))}
         </div>
       )}
@@ -177,7 +211,7 @@ function ResultGrid({ url, ranked }: { url: string; ranked: boolean }) {
   )
 }
 
-function Watchlist({ type, mineOnly }: { type: Filter; mineOnly: boolean }) {
+function Watchlist({ type, mineOnly, limits }: { type: Filter; mineOnly: boolean; limits: Limits }) {
   const { saved, params } = useContext(LibraryContext)
   const [items, update] = useState<Record<string, Title>>({})
   useEffect(() => {
@@ -202,8 +236,12 @@ function Watchlist({ type, mineOnly }: { type: Filter; mineOnly: boolean }) {
     return () => controller.abort()
   }, [saved, params])
   const current = saved.map((t) => items[key(t)]).filter(Boolean)
+  const today = new Date().toISOString().slice(0, 10)
   const matches = current.filter(
-    (t) => (type === 'all' || t.type === type) && (!mineOnly || matchesCollection(t, 'mine')),
+    (t) =>
+      (type === 'all' || t.type === type) &&
+      (!mineOnly || matchesCollection(t, 'mine')) &&
+      matchesLimits(t, limits, today),
   )
   if (!saved.length) return <Empty>Use the bookmark on a title to save it here.</Empty>
   return (
@@ -211,7 +249,7 @@ function Watchlist({ type, mineOnly }: { type: Filter; mineOnly: boolean }) {
       {matches.length > 0 && (
         <div className="grid">
           {matches.map((t) => (
-            <Card preview item={t} key={key(t)} />
+            <Card preview item={t} key={key(t)} limits={limits} />
           ))}
         </div>
       )}
@@ -235,7 +273,12 @@ function Browse({
   go: Navigate
   setMineOnly: (enabled: boolean) => void
 }) {
-  const { region, sample, params, hasOptions, prefs, mineOnly } = useContext(LibraryContext)
+  const { sample, params, hasOptions, prefs, mineOnly } = useContext(LibraryContext)
+  const [limits, setLimits] = useState<Limits>(() => history.state?.limits ?? {})
+  function changeLimits(next: Limits) {
+    history.replaceState({ ...history.state, limits: next }, '')
+    setLimits(next)
+  }
   const [type, setType] = useState<Filter>(() =>
     view === 'tv' || view === 'movie' ? view : (history.state?.filter ?? 'all'),
   )
@@ -247,6 +290,12 @@ function Browse({
   const subscriptions = view === 'mine' || (!fixedCollection && mineOnly)
   const collection = subscriptions ? 'mine' : view === 'public' ? 'public' : 'all'
   const free = fixedCollection || mineOnly
+  const heading = isGenre(view)
+    ? 'Popular ' + (type === 'tv' ? genreName(view, type) : genres[view].label)
+    : view === 'search'
+      ? 'Results for “' + query + '”'
+      : nav[view]
+  const sort = isGenre(view) ? rankGenre : query || free ? freeFirst : undefined
   const setupMessage =
     subscriptions && !prefs.subscriptions.length
       ? 'Select at least one subscription in Settings to see titles included in your plans.'
@@ -255,14 +304,23 @@ function Browse({
         : view === 'free' && !hasOptions
           ? 'Choose your subscriptions or enable free services to see what you can watch.'
           : null
-  const url =
-    'catalog?' + params + '&' + new URLSearchParams({ query, type, free: String(free), collection })
+  const filters = new URLSearchParams({ query, type, free: String(free), collection })
+  if (isGenre(view)) filters.set('genre', view)
+  if (view === 'trending') filters.set('trending', 'true')
+  if (limits.minYear) filters.set('minYear', String(limits.minYear))
+  if (limits.minRating) filters.set('minRating', String(limits.minRating))
+  if (limits.contentRatings?.length) filters.set('contentRatings', limits.contentRatings.join(','))
+  const url = 'catalog?' + params + '&' + filters
+  const showTypes = view !== 'movie' && view !== 'tv'
+  const filterNote = [query && !free && hasOptions && 'Free first', sample && 'Sample catalog · US']
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="wrap browse">
       <SearchBox query={query} onSearch={(term) => go('search', term)} />
       <div className="row results-head">
-        <h1>{view === 'search' ? 'Results for “' + query + '”' : nav[view]}</h1>
+        <h1>{heading}</h1>
         {!fixedCollection && (
           <button
             className="switch"
@@ -274,19 +332,19 @@ function Browse({
           </button>
         )}
       </div>
-      <div className="filters">
-        {view !== 'movie' &&
-          view !== 'tv' &&
+      <TitleFilters
+        limits={limits}
+        change={changeLimits}
+        note={filterNote}
+        medium={view === 'movie' || view === 'tv' ? view : undefined}
+      >
+        {showTypes &&
           (['all', 'movie', 'tv'] as const).map((t) => (
             <button key={t} aria-pressed={type === t} onClick={() => selectType(t)}>
               {t === 'all' ? 'All' : nav[t]}
             </button>
           ))}
-        <small>
-          {query && !free && hasOptions && 'Free first · '}
-          {sample ? 'Sample catalog · US' : 'Streaming in ' + region}
-        </small>
-      </div>
+      </TitleFilters>
       {setupMessage ? (
         <div className="message">
           <Tv size={32} />
@@ -297,9 +355,9 @@ function Browse({
           </button>
         </div>
       ) : view === 'saved' ? (
-        <Watchlist key={params} type={type} mineOnly={mineOnly} />
+        <Watchlist key={params} type={type} mineOnly={mineOnly} limits={limits} />
       ) : (
-        <ResultGrid key={url} url={url} ranked={!!query || free} />
+        <ResultGrid key={url} url={url} sort={sort} limits={limits} />
       )}
       {sample && query && (
         <p className="hint">
@@ -352,7 +410,13 @@ function App({ config }: { config: Config }) {
       }
       return
     }
-    const path = term ? '?q=' + encodeURIComponent(term) : next === 'discover' ? '/' : '?view=' + next
+    const path = term
+      ? '?q=' + encodeURIComponent(term)
+      : isGenre(next)
+        ? '?genre=' + next
+        : next === 'discover'
+          ? '/'
+          : '?view=' + next
     if (path === location.pathname + location.search || path === location.search) return
     const hasOrigin = view !== 'search' || depth > 0
     const searchDepth = next === 'search' && hasOrigin ? depth + 1 : 0
@@ -381,7 +445,7 @@ function App({ config }: { config: Config }) {
       <button
         key={v}
         className={v}
-        aria-current={view === v ? 'page' : undefined}
+        aria-current={view === v || (v === 'discover' && isGenre(view)) ? 'page' : undefined}
         onClick={() => go(v)}
         aria-label={nav[v]}
       >
