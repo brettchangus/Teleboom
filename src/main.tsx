@@ -24,7 +24,15 @@ import {
   type Results,
   type Title,
 } from './catalog.ts'
-import { genreName, genres, isGenre, type Genre } from './genres.ts'
+import {
+  awards,
+  genreName,
+  genres,
+  isAward,
+  isGenre,
+  type Award,
+  type Genre,
+} from './genres.ts'
 import { get, readLocal, useData, useLocal, usePages } from './data.ts'
 import { Settings } from './Settings.tsx'
 import { TvTestPage } from './TvConnectionTest.tsx'
@@ -44,7 +52,7 @@ const nav = {
   mine: 'My Subscriptions',
   public: 'Free services',
 }
-type View = keyof typeof nav | 'search' | Genre
+type View = keyof typeof nav | 'search' | Genre | Award
 type Navigate = (view: View, query?: string) => void
 const suggestions = ['Dune', 'Breaking Bad', 'Inception', 'The Matrix']
 const feature: Title = {
@@ -61,6 +69,8 @@ function route() {
   const query = params.get('q')?.trim().slice(0, 150) || ''
   const genre = params.get('genre') ?? ''
   if (!query && isGenre(genre)) return { query, view: genre }
+  const award = params.get('award') ?? ''
+  if (!query && isAward(award)) return { query, view: award }
   const view = params.get('view') ?? ''
   return { query, view: (query ? 'search' : Object.hasOwn(nav, view) ? view : 'discover') as View }
 }
@@ -102,6 +112,13 @@ function Hero({ go }: { go: Navigate }) {
               .map((genre) => (
                 <button key={genre} onClick={() => go(genre)}>
                   {genres[genre].label}
+                </button>
+              ))}
+            {Object.keys(awards)
+              .filter(isAward)
+              .map((award) => (
+                <button key={award} onClick={() => go(award)}>
+                  {awards[award]}
                 </button>
               ))}
           </div>
@@ -295,12 +312,14 @@ function Browse({
     ? 'Popular ' + (type === 'tv' ? genreName(view, type) : genres[view].label)
     : view === 'search'
       ? 'Results for “' + query + '”'
-      : nav[view]
+      : isAward(view)
+        ? awards[view]
+        : nav[view]
   const sort = isGenre(view)
     ? rankGenre
     : query
       ? (items: Title[]) => searchOrder(items, query)
-      : free
+      : free && !isAward(view)
         ? freeFirst
         : undefined
   const setupMessage =
@@ -313,13 +332,18 @@ function Browse({
           : null
   const filters = new URLSearchParams({ query, type, free: String(free), collection })
   if (isGenre(view)) filters.set('genre', view)
+  if (isAward(view)) filters.set('award', view)
   if (view === 'trending') filters.set('trending', 'true')
   if (limits.minYear) filters.set('minYear', String(limits.minYear))
   if (limits.minRating) filters.set('minRating', String(limits.minRating))
   if (limits.contentRatings?.length) filters.set('contentRatings', limits.contentRatings.join(','))
   const url = 'catalog?' + params + '&' + filters
-  const showTypes = view !== 'movie' && view !== 'tv'
-  const filterNote = [query && !free && hasOptions && 'Best match, then free', sample && 'Sample catalog · US']
+  const showTypes = view !== 'movie' && view !== 'tv' && !isAward(view)
+  const filterNote = [
+    query && !free && hasOptions && 'Best match, then free',
+    isAward(view) && 'Nominees, newest first',
+    sample && 'Sample catalog · US',
+  ]
     .filter(Boolean)
     .join(' · ')
 
@@ -424,9 +448,11 @@ function App({ config }: { config: Config }) {
       ? '?q=' + encodeURIComponent(term)
       : isGenre(next)
         ? '?genre=' + next
-        : next === 'discover'
-          ? '/'
-          : '?view=' + next
+        : isAward(next)
+          ? '?award=' + next
+          : next === 'discover'
+            ? '/'
+            : '?view=' + next
     if (path === location.pathname + location.search || path === location.search) return
     const hasOrigin = view !== 'search' || depth > 0
     const searchDepth = next === 'search' && hasOrigin ? depth + 1 : 0

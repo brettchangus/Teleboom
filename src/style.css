@@ -567,6 +567,18 @@ h2 svg {
   left: 10px;
   z-index: 1;
 }
+.winner {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #ffcc56;
+  color: #2c1b12;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 6px;
+  z-index: 1;
+}
 .poster-tag[data-kind='rent'] {
   background: #d2bbff;
   color: #24153b;

@@ -113,12 +113,13 @@ export function Card({ item, limits }: { item: Title; limits?: Limits }) {
   const [broken, setBroken] = useState(false)
   const tag = posterTag(item)
   const theatreLabel = tag === 'theatre' ? 'Only in theatres' : undefined
+  const wonLabel = item.award?.won ? 'Winner in ' + item.award.won : undefined
   return (
     <article className="card">
       <button
         className="title-link"
         onClick={() => open(item)}
-        aria-label={'View ' + item.title + (theatreLabel ? ', ' + theatreLabel : '')}
+        aria-label={['View ' + item.title, wonLabel, theatreLabel].filter(Boolean).join(', ')}
       >
         <div className="poster">
           {item.poster && !broken ? (
@@ -129,6 +130,11 @@ export function Card({ item, limits }: { item: Title; limits?: Limits }) {
           {!!limits?.contentRatings?.length && item.contentRating && (
             <span className="certification" title="US content rating">
               {item.contentRating}
+            </span>
+          )}
+          {wonLabel && (
+            <span className="winner" title={wonLabel}>
+              Winner
             </span>
           )}
           {tag && (

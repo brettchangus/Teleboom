@@ -25,3 +25,11 @@ export function genreName(genre: Genre, type: Medium) {
   }
   return genre === 'sci-fi' ? 'Science Fiction' : genres[genre].label
 }
+
+// TMDB has no award data. The nominees come from server/awards.json.
+export const awards = { oscars: 'Oscars', emmys: 'Emmys' }
+export type Award = keyof typeof awards
+
+export function isAward(value: string): value is Award {
+  return Object.hasOwn(awards, value)
+}

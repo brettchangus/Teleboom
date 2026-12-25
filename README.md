@@ -38,6 +38,7 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 
 - **Search** suggests titles as you type. Clear the search to return to the page you were browsing.
 - **Discover** offers popular titles by genre. Ranking considers popularity, rating and vote count.
+- **Oscars** and **Emmys** list nominees, newest first, and label the winners. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).
 - **Filters** set a minimum release year and viewer rating. Returning series also qualify by the premiere date of their latest season. You can select multiple US content rating groups, such as PG-13 / TV-14 and R / TV-MA.
 - **Watchlist** saves titles in this browser. The watchlist, preferences and saved Netflix links are local to the browser and site address.
 
@@ -83,6 +84,12 @@ Use only on trusted home Wi-Fi. The PC serves the catalog to its local subnet ov
 The previous [a-Shell mini extension](extensions/ashell/) is archived separately. Its scripts and links are excluded from the active build.
 
 For supported US Disney+ and HBO MAX series, choose a season and episode in the TV controls. Teleboom looks up public episode listings on the provider’s site and caches the results for 15 minutes. The button shows the selected season and episode. It defaults to the first available episode of season 1. Your provider’s watch history is unavailable to Teleboom. **Play linked episode on TV** means the listing supplies a specific episode without a verified episode number. **Open app only** remains available if the TV ignores an episode link.
+
+## Update the award lists
+
+TMDB has no award data, so nominees are saved in `server/awards.json`. After new nominations or winners are announced, run `npm run awards -- oscars` or `npm run awards -- emmys`. This needs `TMDB_READ_TOKEN` in `.env.local`. The Oscar list takes about three minutes. Look over any titles the script reports as missing or unsure, and add fixes to `corrections` in `scripts/awards.ts`.
+
+Oscar nominations come from [DLu/oscar_data](https://github.com/DLu/oscar_data) (BSD 2-Clause). Emmy nominations come from Wikipedia’s [drama](https://en.wikipedia.org/wiki/Primetime_Emmy_Award_for_Outstanding_Drama_Series), [comedy](https://en.wikipedia.org/wiki/Primetime_Emmy_Award_for_Outstanding_Comedy_Series) and [limited series](https://en.wikipedia.org/wiki/Primetime_Emmy_Award_for_Outstanding_Limited_or_Anthology_Series) pages (CC BY-SA 4.0).
 
 ## Test a browser’s connection to an LG TV
 

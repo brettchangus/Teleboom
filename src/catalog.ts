@@ -36,6 +36,7 @@ export interface Title {
   link: string
   unavailable?: boolean
   theatreOnly?: boolean
+  award?: { year: number; won?: number }
 }
 export interface Details extends Title {
   genres: string[]

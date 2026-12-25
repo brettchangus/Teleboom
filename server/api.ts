@@ -12,7 +12,8 @@ import {
   type Details,
   type Medium,
 } from '../src/catalog.ts'
-import { genreName, isGenre } from '../src/genres.ts'
+import { genreName, isAward, isGenre } from '../src/genres.ts'
+import { awardFor, nominees } from './awards.ts'
 import { ApiError, createTmdb, rankSuggestions, suggestionLimit, type Query } from './tmdb.ts'
 import {
   preferences,
@@ -56,9 +57,26 @@ function sampleMatches(query: string) {
   const term = normalize(query)
   return sample.filter((t) => normalize(t.title).includes(term))
 }
-function sampleCatalog({ type, free, query, page, prefs, collection, genre, ...limits }: Query) {
+function sampleCatalog({
+  type,
+  free,
+  query,
+  page,
+  prefs,
+  collection,
+  genre,
+  award,
+  ...limits
+}: Query) {
   const today = new Date().toISOString().slice(0, 10)
-  const matches = sampleMatches(query)
+  const titles = award
+    ? nominees(award).flatMap((nominee) =>
+        sample
+          .filter((t) => t.type + '/' + t.id === nominee[0])
+          .map((t) => ({ ...t, award: awardFor(nominee) })),
+      )
+    : sampleMatches(query)
+  const matches = titles
     .filter((t) => type === 'all' || t.type === type)
     .filter((t) => matchesLimits(t, limits, today))
     .filter(
@@ -72,7 +90,7 @@ function sampleCatalog({ type, free, query, page, prefs, collection, genre, ...l
     ? rankGenre(matches)
     : query
       ? searchOrder(matches, query)
-      : free
+      : free && !award
         ? freeFirst(matches)
         : matches
   return { items: items.slice((page - 1) * 20, page * 20), more: page * 20 < items.length }
@@ -193,6 +211,7 @@ export function api(
     const query = String(req.query.query ?? '').trim()
     const page = Number(req.query.page ?? 1)
     const genre = req.query.genre
+    const award = req.query.award
     const minYear = req.query.minYear === undefined ? undefined : Number(req.query.minYear)
     const minRating = req.query.minRating === undefined ? undefined : Number(req.query.minRating)
     const contentRatings = req.query.contentRatings
@@ -200,6 +219,8 @@ export function api(
       : []
     if (genre !== undefined && (typeof genre !== 'string' || !isGenre(genre) || query))
       throw new ApiError(400, 'Invalid genre filter.')
+    if (award !== undefined && (typeof award !== 'string' || !isAward(award) || query || genre))
+      throw new ApiError(400, 'Invalid award filter.')
     if (
       (type !== 'movie' && type !== 'tv' && type !== 'all') ||
       (minYear !== undefined && !releaseYears.includes(minYear)) ||
@@ -219,6 +240,7 @@ export function api(
       minRating,
       contentRatings,
       genre,
+      award,
       query,
       page,
       region: res.locals.region,

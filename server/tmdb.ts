@@ -15,7 +15,8 @@ import {
   type Details,
   type Results,
 } from '../src/catalog.ts'
-import { genres, type Genre } from '../src/genres.ts'
+import { genres, type Award, type Genre } from '../src/genres.ts'
+import { awardFor, nominees } from './awards.ts'
 
 import {
   defaults,
@@ -63,6 +64,7 @@ type RegionData = { results: { iso_3166_1: string; english_name: string }[] }
 export interface Query extends Limits {
   trending?: boolean
   genre?: Genre
+  award?: Award
   type: Filter
   region: string
   page: number
@@ -336,7 +338,50 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
         type === 'tv' ? latestSeasonDate(item, new Date().toISOString().slice(0, 10)) : undefined,
     }
   }
-  async function catalog({
+  // Awards aren't a TMDB filter, so look up each nominee in the saved order.
+  async function awardTitles(award: Award, options: Query): Promise<Results> {
+    const { region, page, free, prefs, collection, minYear, minRating, contentRatings } = options
+    const limits = { minYear, minRating, contentRatings }
+    const list = nominees(award, minYear)
+    // Filters can rule out most nominees, so check more of them at a time.
+    const size = free || minRating || contentRatings?.length ? 60 : 20
+    const today = new Date().toISOString().slice(0, 10)
+    const items = await Promise.all(
+      list.slice((page - 1) * size, page * size).map(async (nominee): Promise<Title | undefined> => {
+        const [path] = nominee
+        const type: Medium = path.startsWith('tv/') ? 'tv' : 'movie'
+        const item = await get<Full & { 'watch/providers'?: Regional }>(path, {
+          append_to_response:
+            'watch/providers,' + (type === 'movie' ? 'release_dates' : 'content_ratings'),
+        }).catch((error) => {
+          // TMDB can remove or merge an entry after the list was saved.
+          if (error instanceof ApiError && error.status === 404) return
+          throw error
+        })
+        if (!item) return
+        const data = item['watch/providers']
+        const title = convert(item, type, region, data, prefs)
+        const contentRating =
+          type === 'movie' ? usMovieRating(item.release_dates) : usTvRating(item.content_ratings)
+        const seasonDate = type === 'tv' ? latestSeasonDate(item, today) : undefined
+        if (!matchesLimits({ ...title, contentRating, latestSeasonDate: seasonDate }, limits, today))
+          return
+        if (free && !matchesCollection(title, collection)) return
+        const bySeason = minYear && !matchesLimits(title, { minYear }, today)
+        return {
+          ...(await withAvailability(item, type, region, data, prefs)),
+          award: awardFor(nominee),
+          contentRating,
+          latestSeasonDate: bySeason ? seasonDate : undefined,
+        }
+      }),
+    )
+    return { items: items.filter((t) => !!t), more: page * size < list.length }
+  }
+  async function catalog(options: Query): Promise<Results> {
+    return options.award ? awardTitles(options.award, options) : browse(options)
+  }
+  async function browse({
     genre,
     type,
     region,
