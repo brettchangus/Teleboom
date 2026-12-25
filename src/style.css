@@ -234,6 +234,7 @@ input::placeholder {
   border-radius: 15px;
   padding: 6px;
   box-shadow: 0 18px 44px #03020acc;
+  max-height: 48vh;
   max-height: 48dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -784,6 +785,7 @@ dialog {
   color: inherit;
   padding: 0;
   width: min(680px, 94%);
+  max-height: 91vh;
   max-height: 91dvh;
   max-width: none;
   overscroll-behavior: contain;
@@ -1709,7 +1711,7 @@ select {
   }
 }
 /* Phones and tablets: a floating bar in thumb reach replaces the top tabs. */
-@media (max-width: 820px), (pointer: coarse) {
+@media (max-width: 820px), (pointer: coarse) and (max-width: 1400px) {
   body {
     padding-bottom: 92px;
   }

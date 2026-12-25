@@ -68,7 +68,7 @@ export function browserAccess(
       res.cookie(cookie, token, { ...cookieOptions, maxAge: lifetime })
       return res.json({ ok: true })
     }
-    const connected = sessions.some((s) => s.hash === hash)
+    const connected = !!res.locals.pairedTv || sessions.some((s) => s.hash === hash)
     if (req.method === 'GET' && req.path === '/') {
       if (!connected) return res.json({ remote: true, connected: false })
       return next()

@@ -1,3 +1,4 @@
+import './polyfills.ts'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans/index.css'
 import './style.css'
+import './tv.css'
 import {
   freeFirst,
   matchesLimits,
@@ -39,6 +41,7 @@ import {
 import { get, readLocal, useData, useLocal, usePages } from './data.ts'
 import { Settings } from './Settings.tsx'
 import { TvTestPage } from './TvConnectionTest.tsx'
+import { isTv, startRemote } from './tv.ts'
 import { SearchBox } from './SearchBox.tsx'
 import { TitleFilters } from './TitleFilters.tsx'
 import { initialPreferences, matchesCollection, preferences, watchParams } from './services.ts'
@@ -394,8 +397,9 @@ function Browse({
           </button>
         )}
       </div>
-      {tab && <GenrePills view={view} tab={tab} go={go} />}
+      {tab && !isTv && <GenrePills view={view} tab={tab} go={go} />}
       <TitleFilters limits={limits} change={changeLimits} note={filterNote} medium={tab}>
+        {tab && isTv && <GenrePills view={view} tab={tab} go={go} />}
         {showTypes &&
           (['all', 'movie', 'tv'] as const).map((t) => (
             <button key={t} aria-pressed={type === t} onClick={() => selectType(t)}>
@@ -447,7 +451,9 @@ function App({ config }: { config: Config }) {
     focusAfterClear.current = false
     document.querySelector<HTMLInputElement>('form[role="search"] input')?.focus({ preventScroll: true })
   }, [view, query])
-  const [selected, open] = useState<Title | null>(null)
+  // On a TV, Back returns from a similar title to the one it was opened from.
+  const [opened, setOpened] = useState<Title[]>([])
+  const open = (item: Title) => setOpened((list) => (isTv ? [...list, item] : [item]))
   const [about, showAbout] = useState(false)
   const [stored, changePrefs, prefsFailed] = useLocal(
     'teleboom.preferences',
@@ -500,7 +506,7 @@ function App({ config }: { config: Config }) {
   }
   useEffect(() => {
     function back() {
-      open(null)
+      setOpened([])
       showAbout(false)
       setRoute(route())
     }
@@ -536,7 +542,7 @@ function App({ config }: { config: Config }) {
         toggle,
         open,
         openPerson: (id) => {
-          open(null)
+          setOpened([])
           go('person', String(id))
         },
         region,
@@ -615,7 +621,13 @@ function App({ config }: { config: Config }) {
           {config.sample ? 'Sample catalog' : 'About Teleboom'}
         </button>
       </footer>
-      {selected && <TitleDialog key={key(selected)} item={selected} close={() => open(null)} />}
+      {opened.map((item, i) => (
+        <TitleDialog
+          key={i + key(item)}
+          item={item}
+          close={() => setOpened((list) => list.slice(0, -1))}
+        />
+      ))}
       {about && (
         <Modal label="About Teleboom" close={() => showAbout(false)}>
           <div className="settings">
@@ -652,4 +664,5 @@ function Root() {
   return error ? <Failure error={error} retry={retry} /> : data ? <App config={data} /> : <Loading />
 }
 const tvTest = new URLSearchParams(location.search).get('view') === 'tv-test'
+if (isTv) startRemote()
 createRoot(document.getElementById('root')!).render(tvTest ? <TvTestPage /> : <Root />)

@@ -137,7 +137,17 @@ export function lgRouter(
     next()
   })
   router.use(express.json({ limit: '2kb' }))
-  if (home) router.use(home.guard)
+  if (home) {
+    // The paired TV can open its own apps without scanning a code.
+    router.use(async (req, res, next) => {
+      if (res.locals.homeClient) {
+        const device = await saved().catch(() => null)
+        res.locals.pairedTv = !!device && device.address === req.socket.remoteAddress
+      }
+      next()
+    })
+    router.use(home.guard)
+  }
   router.get('/', async (_req, res) => {
     const device = await saved()
     const access = res.locals.homeClient

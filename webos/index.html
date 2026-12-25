@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Teleboom</title>
+    <style>
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #0b0b11;
+        color: #faf9ff;
+        font: 34px sans-serif;
+        text-align: center;
+      }
+      img {
+        width: 130px;
+        margin-bottom: 44px;
+      }
+      p {
+        margin: 0 0 16px;
+      }
+      small {
+        color: #aba9bb;
+        font-size: 26px;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="largeIcon.png" alt="" />
+    <div id="offline" hidden>
+      <p>Can’t reach Teleboom on your PC</p>
+      <small>Turn on the PC and start Teleboom. This screen will continue by itself.</small>
+    </div>
+    <script>
+      // npm run tv-app fills in the PC's home address.
+      var home = '__TELEBOOM_HOME__'
+      function connect() {
+        var test = new Image()
+        var done = false
+        function finish(found) {
+          if (done) return
+          done = true
+          if (found) return location.replace(home + '/')
+          document.getElementById('offline').hidden = false
+          setTimeout(connect, 3000)
+        }
+        test.onload = function () {
+          finish(true)
+        }
+        test.onerror = function () {
+          finish(false)
+        }
+        setTimeout(function () {
+          finish(false)
+        }, 6000)
+        test.src = home + '/favicon.ico?' + Date.now()
+      }
+      // 461 is Back on LG remotes.
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode !== 461) return
+        var system = window.webOSSystem || window.PalmSystem
+        if (system && system.platformBack) system.platformBack()
+        else window.close()
+      })
+      connect()
+    </script>
+  </body>
+</html>

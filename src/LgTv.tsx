@@ -3,6 +3,8 @@ import { Check, LoaderCircle, ScanLine, Tv } from 'lucide-react'
 import { encode } from 'uqr'
 import { key, type Title } from './catalog.ts'
 import { get, useData, useLocal } from './data.ts'
+import { Choice } from './Choice.tsx'
+import { isTv } from './tv.ts'
 import { useTvEpisodes } from './TvEpisodes.tsx'
 import type { services, WatchLinks } from './services.ts'
 
@@ -111,7 +113,13 @@ function BrowserControls({ status, refresh }: { status: Status; refresh: () => v
   }
   return (
     <div className="browser-tv" ref={panel}>
-      {remote ? (
+      {isTv ? (
+        <p>
+          {status.connected
+            ? 'This TV opens apps through your PC. Keep Teleboom running there while you watch.'
+            : 'On your PC, open Teleboom Settings and pair this TV under LG TV.'}
+        </p>
+      ) : remote ? (
         status.connected ? (
           <>
             <p>
@@ -363,7 +371,9 @@ export function WatchOnTv({
         if (controller.signal.aborted) return
         if (!result.netflixId) {
           setNotice(
-            'Couldn’t verify a Netflix link for ' + item.title + '. You can save one below.',
+            'Couldn’t verify a Netflix link for ' +
+              item.title +
+              (isTv ? '. Open Netflix to search for it.' : '. You can save one below.'),
           )
           setManual(true)
           return
@@ -394,10 +404,11 @@ export function WatchOnTv({
       setBusy(false)
     }
   }
+  const watchLabel = isTv ? 'Watch on ' + app.name : 'Watch on TV'
   if (data?.remote && !data.address)
     return (
       <div className="tv-watch">
-        <strong>Watch on TV</strong>
+        {!isTv && <strong>Watch on TV</strong>}
         <BrowserControls status={data} refresh={retry} />
       </div>
     )
@@ -405,22 +416,17 @@ export function WatchOnTv({
     <div className="tv-watch">
       <div className="tv-controls">
         {apps.length > 1 && (
-          <select
-            aria-label="TV streaming service"
+          <Choice
+            label="TV streaming service"
             value={app.key}
             disabled={busy}
-            onChange={(e) => {
-              select(e.target.value)
+            change={(service) => {
+              select(service)
               setNotice('')
               setManual(false)
             }}
-          >
-            {apps.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+            options={apps.map((s) => ({ value: s.key, label: s.name }))}
+          />
         )}
         {picker}
         <button
@@ -430,29 +436,38 @@ export function WatchOnTv({
         >
           {busy ? <LoaderCircle className="spin" size={17} /> : <Tv size={17} />}
           {netflix
-            ? 'Watch on TV'
+            ? watchLabel
             : loading || pending
               ? 'Checking TV link…'
               : direct
-                ? (label ?? 'Watch on TV')
-                : 'Open app on TV'}
+                ? (label ?? watchLabel)
+                : isTv
+                  ? 'Open ' + app.name
+                  : 'Open app on TV'}
         </button>
-        <span>
-          {apps.length === 1 && app.name + ' · '}
-          {!data
-            ? 'Checking TV…'
-            : data.address
-              ? netflix && savedId
-                ? 'Saved link'
-                : 'LG TV'
-              : 'Pair LG TV'}
-        </span>
+        {!isTv && (
+          <span>
+            {apps.length === 1 && app.name + ' · '}
+            {!data
+              ? 'Checking TV…'
+              : data.address
+                ? netflix && savedId
+                  ? 'Saved link'
+                  : 'LG TV'
+                : 'Pair LG TV'}
+          </span>
+        )}
         {!netflix && direct && data?.address && (
           <button className="tv-text" disabled={busy} onClick={() => watch('app')}>
             Open app only
           </button>
         )}
-        {netflix && data?.address && (
+        {netflix && data?.address && isTv && (
+          <button className="tv-text" disabled={busy} onClick={() => watch('app')}>
+            Open app only
+          </button>
+        )}
+        {netflix && data?.address && !isTv && (
           <button className="tv-text" onClick={() => setManual(!manual)} aria-expanded={manual}>
             Options
           </button>
@@ -466,7 +481,7 @@ export function WatchOnTv({
           }}
         />
       )}
-      {netflix && manual && data?.address && (
+      {netflix && manual && data?.address && !isTv && (
         <div className="tv-controls tv-manual">
           <input
             aria-label="Netflix title link or ID"

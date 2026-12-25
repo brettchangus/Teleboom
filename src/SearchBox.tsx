@@ -1,7 +1,8 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
-import { Clapperboard, Search, X } from 'lucide-react'
+import { Clapperboard, KeyboardOff, Search, X } from 'lucide-react'
 import { key, type Title } from './catalog.ts'
 import { useData } from './data.ts'
+import { isTv } from './tv.ts'
 import { LibraryContext, Meta } from './Titles.tsx'
 
 export function SearchBox({ query, onSearch }: { query: string; onSearch: (term: string) => void }) {
@@ -73,8 +74,10 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
       onSubmit={(e) => {
         e.preventDefault()
         dismiss()
-        if (value.trim()) onSearch(value.trim())
-        else ref.current?.focus()
+        if (!value.trim()) return ref.current?.focus()
+        // Close the TV's keyboard.
+        if (isTv) ref.current?.blur()
+        onSearch(value.trim())
       }}
     >
       <Search className="magnifier" size={23} />
@@ -109,11 +112,14 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
             choose(selected)
           }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            // On a TV, the arrows leave the box once past the suggestions.
+            const last = e.key === 'ArrowDown' ? items.length - 1 : -1
+            if (isTv && (!items.length || active === last)) return
             e.preventDefault()
             setShow(true)
             if (!items.length) return
             if (e.key === 'ArrowDown') setActive((active + 1) % items.length)
-            else setActive(active <= 0 ? items.length - 1 : active - 1)
+            else setActive(active <= 0 && !isTv ? items.length - 1 : active - 1)
           }
         }}
       />
@@ -125,6 +131,12 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
       <button className="action" type="submit">
         Search
       </button>
+      {/* Pressing this takes the cursor out of the box, which closes the keyboard. */}
+      {isTv && (
+        <button type="button" className="outline hide-keyboard" tabIndex={-1}>
+          <KeyboardOff size={18} /> Press Back to close keyboard
+        </button>
+      )}
       {ready && (
         <div className="suggestions" onMouseDown={(e) => e.preventDefault()}>
           {items.length ? (

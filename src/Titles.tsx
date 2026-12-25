@@ -25,6 +25,7 @@ import {
 import { useData } from './data.ts'
 import { serviceCount, subscription, watchProvider, type Preferences, type WatchLinks } from './services.ts'
 import { WatchOnTv } from './LgTv.tsx'
+import { isTv } from './tv.ts'
 
 type Library = {
   mineOnly: boolean
@@ -196,7 +197,7 @@ export function Shelf({
     <section className="shelf">
       <div className="row">
         <h2>{heading}</h2>
-        {all && (
+        {all && !isTv && (
           <button className="see" onClick={all}>
             View all
           </button>
@@ -216,6 +217,12 @@ export function Shelf({
         {items.map((t) => (
           <Card key={key(t)} item={t} />
         ))}
+        {/* With a remote, the end of the row is easier to reach than its heading. */}
+        {all && isTv && (
+          <button className="see-all" onClick={all}>
+            View all <ChevronRight size={22} />
+          </button>
+        )}
       </div>
     </section>
   )
@@ -233,18 +240,22 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = ref.current!
+    const previous = document.body.style.overflow
     el.showModal()
     document.body.style.overflow = 'hidden'
     return () => {
       el.close()
-      document.body.style.overflow = ''
+      document.body.style.overflow = previous
     }
   }, [])
   return (
     <dialog
       ref={ref}
       aria-label={label}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) close()
       }}
@@ -286,7 +297,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
   const title = data ?? item
   const runtime = data?.runtime
   return (
-    <Modal label={item.title} close={close}>
+    <Modal label={item.title} close={isTv && playing ? () => play(false) : close}>
       {playing && data?.trailer ? (
         <iframe
           ref={showTrailer}
@@ -369,8 +380,8 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
               </a>
             </div>
             <small>
-              Availability by JustWatch{sample && ' · Sample listings'}. Watch now opens the provider. A
-              subscription or sign-in may be required.
+              Availability by JustWatch{sample && ' · Sample listings'}.
+              {!isTv && ' Watch now opens the provider. A subscription or sign-in may be required.'}
             </small>
             {localTV && apps.length > 0 && (
               <WatchOnTv

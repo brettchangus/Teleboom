@@ -1,6 +1,8 @@
 import { ArrowLeft, Check, Globe2, CirclePlay } from 'lucide-react'
 import { services, type Preferences } from './services.ts'
 import type { Config } from './catalog.ts'
+import { Choice } from './Choice.tsx'
+import { isTv } from './tv.ts'
 import { LgSettings } from './LgTv.tsx'
 import { TvConnectionTest } from './TvConnectionTest.tsx'
 
@@ -82,31 +84,26 @@ export function Settings({
         </section>
         <div className="preference-side">
           {config.localTV && <LgSettings />}
-          <TvConnectionTest />
+          {!isTv && <TvConnectionTest />}
           <section>
             <h2>
               <Globe2 />
               Watch region
             </h2>
             <p>See streaming options available in your country.</p>
-            <select
-              aria-label="Watch region"
+            <Choice
+              label="Watch region"
               disabled={config.sample}
               value={region}
-              onChange={(e) => setRegion(e.target.value)}
-            >
-              {config.regions.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+              change={setRegion}
+              options={config.regions.map((r) => ({ value: r.code, label: r.name }))}
+            />
           </section>
         </div>
       </div>
       {!failed && (
         <small className="autosave">
-          <Check size={15} /> Preferences save in this browser.
+          <Check size={15} /> Preferences save {isTv ? 'on this TV' : 'in this browser'}.
           {config.localTV && ' TV pairing stays on the host PC.'}
         </small>
       )}

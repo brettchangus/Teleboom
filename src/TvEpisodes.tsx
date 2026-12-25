@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Choice } from './Choice.tsx'
+import { isTv } from './tv.ts'
 import { useData } from './data.ts'
 import type { TvSeason, WatchLink } from './services.ts'
 
@@ -22,33 +24,26 @@ export function useTvEpisodes(id: number, region: string, service: string, link?
   const picker = link?.episodePicker && (
     <div className="episode-choice">
       {seasons.length > 0 && (
-        <select
-          aria-label="TV season"
+        <Choice
+          label="TV season"
           value={season}
-          onChange={(e) => {
+          change={(season) => {
             setLast({ key, seasons })
-            setChoice({ key, season: Number(e.target.value), episode: 0 })
+            setChoice({ key, season, episode: 0 })
           }}
-        >
-          {seasons.map((n) => (
-            <option key={n} value={n}>
-              Season {n}
-            </option>
-          ))}
-        </select>
+          options={seasons.map((n) => ({ value: n, label: 'Season ' + n }))}
+        />
       )}
       {selected && (
-        <select
-          aria-label="TV episode"
+        <Choice
+          label="TV episode"
           value={selected.number}
-          onChange={(e) => setChoice({ key, season, episode: Number(e.target.value) })}
-        >
-          {data?.episodes.map((ep) => (
-            <option key={ep.number} value={ep.number}>
-              {ep.number}. {ep.title}
-            </option>
-          ))}
-        </select>
+          change={(episode) => setChoice({ key, season, episode })}
+          options={(data?.episodes ?? []).map((ep) => ({
+            value: ep.number,
+            label: ep.number + '. ' + ep.title,
+          }))}
+        />
       )}
       {pending && <span role="status">Finding episodes…</span>}
       {error && (
@@ -73,9 +68,9 @@ export function useTvEpisodes(id: number, region: string, service: string, link?
         ? { linkedEpisode: true }
         : {},
     label: selected
-      ? 'Play S' + season + ' E' + selected.number + ' on TV'
+      ? 'Play S' + season + ' E' + selected.number + (isTv ? '' : ' on TV')
       : linked
-        ? 'Play linked episode on TV'
+        ? 'Play linked episode' + (isTv ? '' : ' on TV')
         : undefined,
   }
 }

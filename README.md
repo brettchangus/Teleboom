@@ -85,6 +85,38 @@ The previous [a-Shell mini extension](extensions/ashell/) is archived separately
 
 For supported US Disney+ and HBO MAX series, choose a season and episode in the TV controls. Teleboom looks up public episode listings on the provider’s site and caches the results for 15 minutes. The button shows the selected season and episode. It defaults to the first available episode of season 1. Your provider’s watch history is unavailable to Teleboom. **Play linked episode on TV** means the listing supplies a specific episode without a verified episode number. **Open app only** remains available if the TV ignores an episode link.
 
+## Install the app on an LG TV
+
+The TV app is a full-screen Teleboom you control with the remote. It opens the copy running on your PC, so the PC must be on with **Start Teleboom.cmd** running. Updates on the PC appear on the TV without reinstalling. It needs webOS TV 22 or newer.
+
+1. [Pair the TV](#watch-netflix-on-an-lg-tv) in Teleboom Settings on the PC. The paired TV can then open its own streaming apps without scanning a code.
+2. Create a free [LG developer account](https://webostv.developer.lge.com/). On the TV, install **Developer Mode** from the LG app store, sign in, turn on **Dev Mode Status** and let the TV restart. Open the app again and turn on **Key Server**.
+3. On the PC, install LG’s command line tool and prepare the app.
+
+   ```sh
+   npm install -g @webos-tools/cli
+   npm run tv-app
+   ares-package dist-tv/app -o dist-tv
+   ```
+
+4. Add the TV with its IP address, then enter the passphrase shown in the Developer Mode app.
+
+   ```sh
+   ares-setup-device --add tv --info "host=<TV IP>" --info "port=9922" --info "username=prisoner"
+   ares-novacom --device tv --getkey
+   ```
+
+5. Install and open Teleboom.
+
+   ```sh
+   ares-install --device tv dist-tv/com.teleboom.tv_1.0.0_all.ipk
+   ares-launch --device tv com.teleboom.tv
+   ```
+
+LG’s Developer Mode expires after up to 1,000 hours, and the TV then removes the app. Open **Developer Mode** on the TV and choose **Extend** before then. If the PC’s address changes, repeat steps 3 and 5. Reserving the address in your router avoids this.
+
+Subscriptions and the watchlist are saved separately on the TV. To preview the TV layout in a desktop browser, open Teleboom with `/?tv=1` and use the arrow keys, Enter and Escape. It lasts until you close the tab.
+
 ## Update the award lists
 
 TMDB has no award data, so nominees are saved in `server/awards.json`. After new nominations or winners are announced, run `npm run awards -- oscars` or `npm run awards -- emmys`. This needs `TMDB_READ_TOKEN` in `.env.local`. The Oscar list takes about three minutes. Look over any titles the script reports as missing or unsure, and add fixes to `corrections` in `scripts/awards.ts`.

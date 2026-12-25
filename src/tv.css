@@ -1,0 +1,278 @@
+/* The LG TV app: larger, and controlled with a remote from across the room. */
+.tv-app {
+  zoom: 1.4;
+  --count: 7;
+  --gap: 18px;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+.tv-app ::-webkit-scrollbar,
+.tv-app::-webkit-scrollbar {
+  display: none;
+}
+/* Old TV processors struggle with these. */
+.tv-app *,
+.tv-app dialog::backdrop {
+  backdrop-filter: none;
+  scroll-behavior: auto;
+  scrollbar-width: none;
+}
+.tv-app .wrap {
+  width: 92%;
+}
+/* Links open the TV's web browser, so keep the text and drop the link. */
+.tv-app a,
+.tv-app .where .see,
+.tv-app .close,
+.tv-app .arrows,
+.tv-app .watch-link > span {
+  pointer-events: none;
+}
+.tv-app .where .see,
+.tv-app .arrows,
+.tv-app .offers .watch-link > span,
+.tv-app .feature {
+  display: none;
+}
+.tv-app .offers a.watch-link {
+  border-color: var(--stroke);
+  background: #ffffff06;
+}
+.tv-app .close {
+  pointer-events: auto;
+}
+.tv-app :focus {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+.tv-app nav button:focus,
+.tv-app .bar button:focus {
+  outline-offset: 6px;
+  border-radius: 6px;
+  color: white;
+}
+.tv-app nav,
+.tv-app nav button {
+  height: auto;
+}
+.tv-app nav button {
+  padding: 6px 0;
+}
+.tv-app nav button[aria-current]:after {
+  bottom: -2px;
+}
+.tv-app .title-link:focus {
+  outline: 0;
+}
+.tv-app .title-link .poster {
+  transition: transform 0.15s;
+}
+.tv-app .title-link:focus .poster {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 4px white;
+}
+.tv-app .title-link:focus strong {
+  color: white;
+}
+.tv-app .track {
+  padding: 16px;
+  margin: -16px;
+  scroll-snap-type: none;
+}
+/* Leave room for the selected tile's border at the ends of a row. */
+.tv-app .title-link,
+.tv-app .see-all {
+  scroll-margin: 16px;
+}
+.tv-app .genre-links button,
+.tv-app .filter-bar button {
+  scroll-margin: 5px;
+}
+.tv-app .genre-links button:focus {
+  outline-offset: 1px;
+}
+.tv-app .switch:focus {
+  border-radius: 8px;
+}
+.tv-app .see-all {
+  align-self: start;
+  aspect-ratio: 2/3;
+  border: 1px solid var(--stroke);
+  border-radius: 13px;
+  background: #ffffff09;
+  font-weight: 650;
+}
+/* Fit the whole first row of tiles on the Discover page. */
+.tv-app .bar {
+  height: 64px;
+}
+.tv-app .hero h1 {
+  font-size: 44px;
+}
+.tv-app .hero p {
+  margin: 6px 0 16px;
+}
+.tv-app .hero .wrap {
+  padding: 22px 0 20px;
+}
+.tv-app .shelves {
+  padding-top: 6px;
+}
+.tv-app .shelf {
+  margin-bottom: 28px;
+}
+.tv-app .shelf .row {
+  margin-bottom: 14px;
+}
+.tv-app .title-link strong {
+  margin: 9px 0 3px;
+}
+.tv-app .preview {
+  margin-top: 6px;
+}
+.tv-app .card .meta {
+  gap: 6px;
+  white-space: nowrap;
+}
+.tv-app .browse {
+  padding-top: 22px;
+}
+.tv-app .browse form {
+  margin-bottom: 22px;
+}
+.tv-app .results-head {
+  margin-bottom: 14px;
+}
+.tv-app .browse h1 {
+  font-size: 32px;
+}
+.tv-app .filters {
+  margin-bottom: 20px;
+}
+/* Genres, filters and active filters share one row that scrolls if needed. */
+.tv-app .filter-bar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 5px;
+  margin: -5px;
+}
+.tv-app .filter-bar > * {
+  flex: none;
+}
+.tv-app .filter-bar .genre-links {
+  display: contents;
+}
+.tv-app .filter-bar button {
+  font-size: 13px;
+  padding: 6px 14px;
+}
+.tv-app .filter-bar button:focus {
+  outline-offset: 1px;
+}
+.tv-app .hero:before {
+  background-position: right -4vw top 26%;
+  background-size: 50vw auto;
+}
+.tv-app [role='search'] {
+  width: 620px;
+}
+.tv-app [role='search']:focus-within {
+  border-color: white;
+  box-shadow: 0 0 0 3px white;
+}
+.tv-app [role='search'] input:focus {
+  box-shadow: none;
+}
+.tv-app .suggestions {
+  max-height: 34vh;
+}
+/* While the TV's keyboard covers the lower half, move search to the top. */
+.tv-app.typing header,
+.tv-app.typing .hero h1,
+.tv-app.typing .hero p {
+  display: none;
+}
+.tv-app.typing .suggestions {
+  max-height: 29vh;
+}
+.tv-app.typing .suggestions [role='option'] {
+  min-height: 56px;
+  padding: 3px 12px;
+}
+.hide-keyboard {
+  display: none;
+}
+.tv-app.typing .hide-keyboard {
+  display: flex;
+  position: absolute;
+  left: calc(100% + 18px);
+  height: 48px;
+  white-space: nowrap;
+  font-size: 15px;
+  background: #1c1a28;
+}
+.tv-app dialog {
+  width: 900px;
+  max-height: 64vh;
+}
+.tv-app .backdrop {
+  height: 210px;
+}
+.tv-app .details .shelf {
+  --count: 5;
+}
+.tv-app .tv-controls .action {
+  height: 48px;
+  font-size: 17px;
+  padding: 0 22px;
+}
+.tv-app .tv-controls .outline {
+  height: 48px;
+}
+.tv-app .episode-choice {
+  display: flex;
+  width: 100%;
+}
+.tv-app .episode-choice .outline {
+  flex: none;
+}
+/* Fill the screen. Back or OK closes it. */
+.tv-app .trailer {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+.tv-options {
+  display: grid;
+  gap: 6px;
+  padding: 28px;
+}
+.tv-options h2 {
+  margin-bottom: 12px;
+}
+.tv-options button {
+  justify-content: flex-start;
+  padding: 12px 16px;
+  border-radius: 10px;
+  text-align: left;
+}
+.tv-options button[aria-current] {
+  background: #a276fc30;
+}
+@supports not (aspect-ratio: 1) {
+  .tv-app .poster {
+    height: 0;
+    padding-bottom: 150%;
+  }
+  .tv-app .poster img {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+}

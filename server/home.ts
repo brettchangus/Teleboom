@@ -1,28 +1,16 @@
 import express from 'express'
 import { BlockList } from 'node:net'
-import { networkInterfaces } from 'node:os'
 import { existsSync } from 'node:fs'
-import { isLocalTv } from '../src/tvConnection.ts'
 import { api } from './api.ts'
 import { browserAccess } from './browserAccess.ts'
+import { homeAdapter } from './network.ts'
 
 // Explicit home mode only. The normal local server and Netlify never enable this.
-const adapters = Object.values(networkInterfaces()).flatMap((list) =>
-  (list ?? []).filter((a) => !a.internal && isLocalTv(a.address)),
-)
-const host = process.argv[2] ?? (adapters.length === 1 ? adapters[0].address : undefined)
-const adapter = adapters.find((a) => a.address === host)
-const prefix = Number(adapter?.cidr?.split('/')[1])
-if (!host || !adapter || !(prefix >= 16 && prefix <= 32)) {
-  throw new Error(
-    'Choose a private network with npm run home -- <PC IP>. Available: ' +
-      adapters.map((a) => a.address).join(', '),
-  )
-}
+const { host, netmask, prefix } = homeAdapter(process.argv[2], 'home')
 if (!existsSync('dist/index.html')) throw new Error('Run npm run build first.')
 const network = host
   .split('.')
-  .map((b, i) => Number(b) & Number(adapter.netmask.split('.')[i]))
+  .map((b, i) => Number(b) & Number(netmask.split('.')[i]))
   .join('.')
 const lan = new BlockList()
 lan.addSubnet(network, prefix)
