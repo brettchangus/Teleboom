@@ -7,12 +7,13 @@ import {
   ChevronRight,
   Clapperboard,
   LoaderCircle,
+  Play,
   Star,
   X,
 } from 'lucide-react'
-import { key, kinds, labels, posterTag, type Title, type Details, type Limits } from './catalog.ts'
+import { key, labels, offerGroups, posterTag, type Title, type Details, type Limits } from './catalog.ts'
 import { useData } from './data.ts'
-import { hasNetflix, type Preferences } from './services.ts'
+import { serviceCount, subscription, watchProvider, type Preferences, type WatchLinks } from './services.ts'
 import { WatchOnTv } from './LgTv.tsx'
 
 type Library = {
@@ -48,7 +49,7 @@ export function Loading() {
   )
 }
 
-function Save({ item, full = false }: { item: Title; full?: boolean }) {
+function Save({ item }: { item: Title }) {
   const { saved, toggle } = useContext(LibraryContext)
   const active = saved.some((t) => key(t) === key(item))
   const title = active
@@ -56,18 +57,14 @@ function Save({ item, full = false }: { item: Title; full?: boolean }) {
     : 'Add ' + item.title + ' to watchlist'
   return (
     <button
-      className={full ? 'outline save' : 'save'}
+      className="outline save"
       title={title}
       aria-label={title}
       aria-pressed={active}
       onClick={() => toggle(item)}
     >
-      {active && full ? (
-        <Check size={18} />
-      ) : (
-        <Bookmark fill={active ? 'currentColor' : 'none'} size={18} />
-      )}
-      {full && (active ? 'In watchlist' : 'Watchlist')}
+      {active ? <Check size={18} /> : <Bookmark size={18} />}
+      {active ? 'In watchlist' : 'Watchlist'}
     </button>
   )
 }
@@ -101,7 +98,7 @@ function ProviderPreview({ item }: { item: Title }) {
   const first = item.offers[0]
   if (!first)
     return <div className="preview">{item.unavailable ? 'Availability unknown' : 'No listings'}</div>
-  const count = new Set(item.offers.map((o) => o.name)).size - 1
+  const count = serviceCount(item.offers) - 1
   return (
     <div className="preview" title={labels[first.kind] + ' · ' + first.name}>
       {first.logo && <img loading="lazy" src={first.logo} alt="" />}
@@ -111,28 +108,7 @@ function ProviderPreview({ item }: { item: Title }) {
   )
 }
 
-function MovieCamera() {
-  return (
-    <svg width="20" height="17" viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
-      <g fill="none" stroke="currentColor" strokeWidth="2.75">
-        <circle cx="5" cy="4" r="2.625" />
-        <circle cx="14" cy="4" r="2.625" />
-      </g>
-      <rect x="1" y="9" width="16" height="11" rx="2.5" />
-      <path d="M18.5 12 23 9.5q1-.5 1 .7v8.6q0 1.2-1 .7L18.5 17Z" />
-    </svg>
-  )
-}
-
-export function Card({
-  item,
-  preview = false,
-  limits,
-}: {
-  item: Title
-  preview?: boolean
-  limits?: Limits
-}) {
+export function Card({ item, limits }: { item: Title; limits?: Limits }) {
   const { open } = useContext(LibraryContext)
   const [broken, setBroken] = useState(false)
   const tag = posterTag(item)
@@ -157,21 +133,14 @@ export function Card({
           )}
           {tag && (
             <span className="poster-tag" data-kind={tag} title={theatreLabel}>
-              {tag === 'theatre' ? (
-                <MovieCamera />
-              ) : tag === 'ads' && !preview ? (
-                labels.free
-              ) : (
-                labels[tag]
-              )}
+              {tag === 'theatre' ? 'In theatres' : labels[tag]}
             </span>
           )}
         </div>
         <strong>{item.title}</strong>
         <Meta item={item} minYear={limits?.minYear} />
-        {preview && !theatreLabel && <ProviderPreview item={item} />}
+        {!theatreLabel && <ProviderPreview item={item} />}
       </button>
-      <Save item={item} />
     </article>
   )
 }
@@ -266,6 +235,13 @@ export function Modal({
 export function TitleDialog({ item, close }: { item: Title; close: () => void }) {
   const { region, sample, params, localTV } = useContext(LibraryContext)
   const { data, error, retry } = useData<Details>('title/' + key(item) + '?' + params)
+  const available = data?.offers.some(watchProvider)
+  const {
+    data: links,
+    error: linkError,
+    retry: retryLinks,
+  } = useData<WatchLinks>(available ? 'watch/' + key(item) + '?' + params : null)
+  const apps = [...new Set(data?.offers.map(subscription).filter((app) => app !== undefined))]
   const title = data ?? item
   const runtime = data?.runtime
   return (
@@ -278,7 +254,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
       <div className="details">
         <div className="row">
           <h2>{title.title}</h2>
-          <Save item={title} full />
+          <Save item={title} />
         </div>
         <div className="facts">
           <Meta item={title} />
@@ -318,15 +294,40 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
               <h3>
                 Where to watch <span>{region}</span>
               </h3>
-              <a className="action" href={data.link} target="_blank" rel="noreferrer">
+              <a className="see" href={data.link} target="_blank" rel="noreferrer">
                 View on TMDB <ArrowUpRight size={16} />
               </a>
             </div>
             <small>
-              Availability by JustWatch{sample && ' · Sample listings'} · Follow the TMDB link for
-              playback options.
+              Availability by JustWatch{sample && ' · Sample listings'}. Watch now opens the provider. A
+              subscription or sign-in may be required.
             </small>
-            {localTV && hasNetflix(data.offers) && <WatchOnTv item={data} />}
+            {localTV && apps.length > 0 && (
+              <WatchOnTv
+                item={data}
+                region={region}
+                apps={apps}
+                links={links}
+                loading={!links && !linkError}
+              />
+            )}
+            {available && !links && (
+              <div className="tv-notice" role="status">
+                {linkError ? (
+                  <>
+                    Watch links unavailable.{' '}
+                    <button className="setup-link" onClick={retryLinks}>
+                      Retry
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <LoaderCircle size={15} className="spin" />
+                    Finding watch links…
+                  </>
+                )}
+              </div>
+            )}
             {data.unavailable && <Failure error="Availability could not be loaded." retry={retry} />}
             {!data.unavailable && !data.offers.length && (
               <p>
@@ -335,30 +336,54 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                   : 'No providers match your settings in this region.'}
               </p>
             )}
-            {kinds.map((kind) => {
-              const offers = data.offers.filter((o) => o.kind === kind)
-              return (
-                offers.length > 0 && (
-                  <div className={'offers ' + kind} key={kind}>
-                    <h4>{labels[kind]}</h4>
-                    <div>
-                      {offers.map((o, i) => (
-                        <a
-                          key={i}
-                          href={data.link}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={'Find ' + o.name + ' on TMDB'}
-                        >
-                          {o.logo && <img src={o.logo} alt="" />}
-                          {o.name}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )
-              )
-            })}
+            {offerGroups(data.offers).map(({ kind, label, offers }) => (
+              <div className={'offers ' + kind} key={kind}>
+                <h4>{label}</h4>
+                <div>
+                  {offers.map((o, i) => {
+                    const provider = watchProvider(o)
+                    const direct = provider && links?.[provider]
+                    const search = provider === 'youtube-tv' && !direct
+                    const href = direct
+                      ? direct.url
+                      : search
+                        ? 'https://tv.youtube.com/search/' + encodeURIComponent(data.title)
+                        : data.link
+                    const action = direct
+                      ? direct.episode
+                        ? 'Watch episode'
+                        : 'Watch now'
+                      : search
+                        ? 'Search'
+                        : ''
+                    return (
+                      <a
+                        key={i}
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={action ? 'watch-link' : undefined}
+                        title={action ? action + ' on ' + o.name : 'Find ' + o.name + ' on TMDB'}
+                      >
+                        {o.logo && <img src={o.logo} alt="" />}
+                        {o.name}
+                        {o.note && <small>{o.note}</small>}
+                        {action && (
+                          <span>
+                            {direct ? (
+                              <Play size={13} fill="currentColor" />
+                            ) : (
+                              <ArrowUpRight size={14} />
+                            )}{' '}
+                            {action}
+                          </span>
+                        )}
+                      </a>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </>
         )}
       </div>

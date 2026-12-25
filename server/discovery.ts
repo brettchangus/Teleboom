@@ -1,12 +1,8 @@
 import { createSocket } from 'node:dgram'
-import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
+import { isLocalTv } from '../src/tvConnection.ts'
 
-export function isLocalTv(address: unknown): address is string {
-  if (typeof address !== 'string' || !isIPv4(address)) return false
-  const [a, b] = address.split('.').map(Number)
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
-}
+export { isLocalTv }
 
 const service = 'urn:lge-com:service:webos-second-screen:1'
 const request = [

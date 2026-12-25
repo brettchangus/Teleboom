@@ -51,14 +51,16 @@ export function usePages(url: string) {
   }
 }
 
+export function readLocal<T>(name: string, initial: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(name) ?? 'null') ?? initial
+  } catch {
+    return initial
+  }
+}
+
 export function useLocal<T>(name: string, initial: T) {
-  const [value, set] = useState<T>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(name) ?? 'null') ?? initial
-    } catch {
-      return initial
-    }
-  })
+  const [value, set] = useState<T>(() => readLocal(name, initial))
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     try {

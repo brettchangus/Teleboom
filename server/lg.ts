@@ -4,7 +4,10 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Medium } from '../src/catalog.ts'
 import { findTelevisions, isLocalTv } from './discovery.ts'
-import { TvError, webos, type Pairing } from './webos.ts'
+import { TvError, webos, tvApps, type Pairing } from './webos.ts'
+import { watchHub } from './watch.ts'
+import type { TvSeason, WatchLinks } from '../src/services.ts'
+import type { BrowserAccess } from './browserAccess.ts'
 
 type Lookup = (type: Medium, id: number) => Promise<string | undefined>
 type Claim = { rank: string; mainsnak: { datavalue?: { value?: string } } }
@@ -40,15 +43,8 @@ function titleId(link: unknown) {
 }
 
 async function watchHubIds(type: Medium, imdb: string, request: typeof fetch) {
-  const medium = type === 'tv' ? 'series' : 'movie'
-  const response = await request('https://watchhub.strem.io/stream/' + medium + '/' + imdb + '.json', {
-    signal: AbortSignal.timeout(4500),
-  })
-  if (!response.ok) throw new Error('Provider lookup failed')
-  const data = (await response.json()) as { streams?: { externalUrl?: string }[] }
-  if (!Array.isArray(data.streams)) throw new Error('Missing provider links')
   const ids = new Set<string>()
-  for (const offer of data.streams) {
+  for (const offer of await watchHub(type, imdb, request)) {
     const id = titleId(offer.externalUrl)
     if (id) ids.add(id)
   }
@@ -61,7 +57,8 @@ export async function netflixId(type: Medium, links: TitleLinks, request = fetch
   const direct = titleId(links.homepage)
   if (direct) return direct
   const lookups: Promise<Set<string>>[] = []
-  if (links.imdb && /^tt\d{7,12}$/.test(links.imdb)) lookups.push(watchHubIds(type, links.imdb, request))
+  if (links.imdb && /^tt\d{7,12}$/.test(links.imdb))
+    lookups.push(watchHubIds(type, links.imdb, request))
   if (links.wikidata && /^Q[1-9]\d*$/.test(links.wikidata))
     lookups.push(wikidataIds(links.wikidata, request))
 
@@ -90,8 +87,11 @@ export function lgRouter(
   lookup: Lookup,
   options: {
     file?: string
+    home?: BrowserAccess
     command?: typeof webos
     discover?: typeof findTelevisions
+    links?: (type: Medium, id: number, region: string) => Promise<WatchLinks>
+    episodes?: (id: number, service: string, region: string, season: number) => Promise<TvSeason>
   } = {},
 ) {
   const router = express.Router()
@@ -112,27 +112,40 @@ export function lgRouter(
     }
   }
 
-  // Only Teleboom running locally can drive the TV. Never proxy arbitrary
-  // URLs, app names, commands or credentials from the browser.
+  // Home mode sets homeClient only on requests accepted by its subnet-restricted
+  // LAN listener: true for other devices, false for the PC itself.
+  const home = options.home
   router.use((req, res, next) => {
     const host = req.get('host') ?? ''
     const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
     const origin = req.get('origin')
+    const allowed = res.locals.homeClient !== undefined
+      ? home &&
+        req.protocol + '://' + host === home.origin &&
+        (req.method === 'GET' || origin === home.origin)
+      : local && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
     if (
-      !local ||
-      !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) ||
+      !allowed ||
       (origin && origin !== req.protocol + '://' + host) ||
       (req.method !== 'GET' && (!req.is('application/json') || req.get('X-Teleboom') !== 'tv'))
     ) {
-      return res.status(403).json({ error: 'Open Teleboom on the host computer to control the TV.' })
+      return res
+        .status(403)
+        .json({ error: 'Open Teleboom on the host computer to control the TV.' })
     }
     res.set('Cache-Control', 'no-store')
     next()
   })
   router.use(express.json({ limit: '2kb' }))
+  if (home) router.use(home.guard)
   router.get('/', async (_req, res) => {
     const device = await saved()
-    res.json({ address: device?.address ?? null })
+    const access = res.locals.homeClient
+      ? { remote: true, connected: true }
+      : home
+        ? { homeUrl: home.origin, phones: home.phones() }
+        : {}
+    res.json({ address: device?.address ?? null, ...access })
   })
   router.post('/discover', async (_req, res) => {
     res.json({ addresses: await discover() })
@@ -160,13 +173,16 @@ export function lgRouter(
     busy = true
     try {
       if (req.path === '/forget') {
+        home?.revoke()
         await rm(file, { force: true })
         return res.json({ address: null })
       }
       if (req.path === '/pair') {
         const address = req.body?.address
-        if (!isLocalTv(address)) return res.status(400).json({ error: 'Enter a local IPv4 address.' })
+        if (!isLocalTv(address))
+          return res.status(400).json({ error: 'Enter a local IPv4 address.' })
         const device = await command(address)
+        home?.revoke()
         await mkdir(dirname(file), { recursive: true, mode: 0o700 })
         await writeFile(file + '.tmp', JSON.stringify(device), { mode: 0o600 })
         await rename(file + '.tmp', file)
@@ -174,6 +190,48 @@ export function lgRouter(
       }
       const device = await saved()
       if (!device) return res.status(409).json({ error: 'Pair your LG TV first.' })
+      if (req.body?.service !== undefined) {
+        const { service, type, id, region, appOnly } = req.body
+        if (typeof service !== 'string' || !Object.hasOwn(tvApps, service))
+          return res.status(400).json({ error: 'Unsupported TV service.' })
+        const app = service as keyof typeof tvApps
+        if (appOnly === true) {
+          await command(device, { app })
+          return res.json({ accepted: true, appOnly: true })
+        }
+        if (
+          (type !== 'movie' && type !== 'tv') ||
+          !Number.isSafeInteger(id) ||
+          id <= 0 ||
+          typeof region !== 'string' ||
+          !/^[A-Z]{2}$/.test(region)
+        )
+          return res.status(400).json({ error: 'Invalid title or region.' })
+        // Resolve the approved target on the server. Client-provided URLs and IDs are never forwarded.
+        const { season, episode, linkedEpisode } = req.body
+        let target: string | undefined
+        if (season !== undefined || episode !== undefined) {
+          if (
+            type !== 'tv' ||
+            ![season, episode].every((n) => Number.isInteger(n) && n >= 1 && n <= 999)
+          )
+            return res.status(400).json({ error: 'Invalid episode.' })
+          const list = await options.episodes?.(id, service, region, season)
+          target = list?.episodes.find((e) => e.number === episode)?.tvTarget
+        } else {
+          const link = (await options.links?.(type, id, region))?.[service]
+          if (linkedEpisode === true && type === 'tv')
+            target = link?.linkedEpisode ?? (link?.episode ? link.tvTarget : undefined)
+          else if (!link?.episode) target = link?.tvTarget
+        }
+        if (!target)
+          return res
+            .status(409)
+            .json({ error: 'No direct TV link for this title. Open the app instead.' })
+        if (res.destroyed) return
+        await command(device, { app, target })
+        return res.json({ accepted: true, appOnly: false })
+      }
       const id =
         typeof req.body?.netflixId === 'string' ? parseNetflixLink(req.body.netflixId) : undefined
       if (!id && req.body?.appOnly !== true)
@@ -185,9 +243,9 @@ export function lgRouter(
     }
   })
   const handleError: express.ErrorRequestHandler = (error, _req, res, _next) => {
-    res
-      .status(502)
-      .json({ error: error instanceof TvError ? error.message : 'Could not complete the TV request.' })
+    res.status(502).json({
+      error: error instanceof TvError ? error.message : 'Could not complete the TV request.',
+    })
   }
   router.use(handleError)
   return router

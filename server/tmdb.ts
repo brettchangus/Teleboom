@@ -4,6 +4,8 @@ import {
   hasReleased,
   matchesLimits,
   rankGenre,
+  searchOrder,
+  words,
   key,
   tmdbKinds,
   type Title,
@@ -81,15 +83,6 @@ const art = (path?: string, size = 'w342') =>
   path ? 'https://image.tmdb.org/t/p/' + size + path : undefined
 
 export const suggestionLimit = 5
-
-function words(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-}
 
 export function rankSuggestions<T extends { title: string; popularity?: number }>(
   items: T[],
@@ -467,7 +460,13 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       throw new ApiError(502, 'Watch providers could not be loaded. Please try again.')
     }
     const filtered = free ? items.filter((t) => matchesCollection(t, collection)) : items
-    const ranked = genre ? rankGenre(filtered) : query || free ? freeFirst(filtered) : filtered
+    const ranked = genre
+      ? rankGenre(filtered)
+      : query
+        ? searchOrder(filtered, query)
+        : free
+          ? freeFirst(filtered)
+          : filtered
     return { items: ranked, more: pages.some((p) => p.more) }
   }
   async function titleLinks(type: Medium, id: number) {

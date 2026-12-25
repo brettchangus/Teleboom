@@ -10,14 +10,24 @@ import {
   isFree,
   freeFirst,
   merge,
+  offerGroups,
   posterTag,
   rankGenre,
+  searchOrder,
   type Kind,
+  type Title,
   type Results,
 } from '../src/catalog.ts'
 import sample from '../server/sample.json' with { type: 'json' }
 
-import { defaults, offersFor, preferences, services } from '../src/services.ts'
+import {
+  defaults,
+  initialPreferences,
+  offersFor,
+  preferences,
+  serviceCount,
+  services,
+} from '../src/services.ts'
 const optional = { ...defaults, includeFree: true }
 const query: Query = {
   prefs: optional,
@@ -139,6 +149,65 @@ test('free titles in later pages rise above subscriptions, movie and TV IDs are 
   assert.deepEqual(freeFirst(merge([movie], [movie, tv])).map(key), ['tv/1', 'movie/1'])
 })
 
+test('search pins the most popular exact title, then shows free options first', () => {
+  const title = (id: number, title: string, kind: Kind, popularity = 1): Title => ({
+    ...convert({ id, title, popularity }, 'movie', 'US'),
+    offers: [{ kind, name: 'Test' }],
+  })
+  const items = [
+    title(1, 'The Matrix Reloaded', 'rent'),
+    title(2, 'A Glitch in the Matrix', 'free'),
+    title(3, 'The Matrix', 'ads', 1),
+    title(4, 'The Matrix', 'rent', 90),
+  ]
+  const ids = (query: string) => searchOrder(items, query).map((t) => t.id)
+  assert.deepEqual(ids('the matrix!'), [4, 2, 3, 1])
+  assert.deepEqual(ids('matrix'), [2, 3, 1, 4])
+  assert.deepEqual(ids('...'), [2, 3, 1, 4])
+})
+
+test('tiers and add-on channels count as one service', () => {
+  const count = (...names: string[]) =>
+    serviceCount(names.map((name) => ({ kind: 'flatrate' as const, name })))
+  assert.equal(count('Netflix', 'Netflix Standard with Ads'), 1)
+  assert.equal(count('HBO MAX', 'HBO Max Amazon Channel'), 1)
+  assert.equal(count('Disney+', 'Disney Plus'), 1)
+  assert.equal(count('Amazon Prime', 'Amazon Prime Video with Ads', 'Amazon Prime Video Free with Ads'), 1)
+  assert.equal(
+    count(
+      'Paramount Plus Premium',
+      'Paramount Plus Essential',
+      'Paramount+ Roku Premium Channel',
+      'Paramount Plus Apple TV channel',
+    ),
+    1,
+  )
+  assert.equal(count('Peacock Premium', 'Peacock Premium Plus'), 1)
+  assert.equal(count('YouTube', 'YouTube TV', 'Apple TV', 'Apple TV Store', 'Amazon Video'), 5)
+})
+
+test('rent and buy merge into one list and mark stores that offer only one', () => {
+  const offer = (kind: Kind, name: string) => ({ kind, name })
+  const groups = offerGroups([
+    offer('flatrate', 'Netflix'),
+    offer('rent', 'Apple TV Store'),
+    offer('rent', 'Plex'),
+    offer('buy', 'Apple TV Store'),
+    offer('buy', 'YouTube'),
+  ])
+  assert.deepEqual(
+    groups.map((g) => [g.label, ...g.offers.map((o) => (o.name + ' ' + o.note).trim())]),
+    [
+      ['Subscription', 'Netflix'],
+      ['Rent or buy', 'Apple TV Store', 'Plex Rent only', 'YouTube Buy only'],
+    ],
+  )
+  assert.deepEqual(
+    offerGroups([offer('buy', 'YouTube')]).map((g) => g.label),
+    ['Buy'],
+  )
+})
+
 test('autocomplete ranks exact titles, prefixes and word matches by popularity without provider lookups', async () => {
   const calls: string[] = []
   const client = createTmdb('example', undefined, async (url) => {
@@ -246,7 +315,7 @@ test('live search uses TMDB, excludes people, caches requests and merges credits
     })
   })
   const results = await client.catalog(query)
-  assert.deepEqual(results.items.map(key), ['tv/1', 'movie/4'])
+  assert.deepEqual(results.items.map(key), ['movie/4', 'tv/1'])
   assert.equal(results.more, true)
   assert.deepEqual((await client.catalog({ ...query, free: true })).items.map(key), ['tv/1'])
   const show = await client.details('tv', 1, 'US', optional)
@@ -760,4 +829,18 @@ test('discover uses selected provider IDs and merges optional public listings wi
   assert.deepEqual((await client.catalog(q)).items.map(key), ['tv/1', 'tv/3'])
   assert.deepEqual((await client.catalog({ ...q, collection: 'mine' })).items.map(key), ['tv/1'])
   assert.deepEqual((await client.catalog({ ...q, prefs: defaults })).items, [])
+})
+
+test('subscriptions start on and free services off unless an older save chose otherwise', () => {
+  const all = { subscriptions: services.map((s) => s.key), includeFree: false }
+  assert.deepEqual(initialPreferences(null), all)
+  assert.deepEqual(initialPreferences({ subscriptions: [], includeFree: false }), all)
+  assert.deepEqual(initialPreferences({ subscriptions: [], includeFree: true }), {
+    ...all,
+    includeFree: true,
+  })
+  assert.deepEqual(initialPreferences({ subscriptions: ['hbo'], includeFree: false }), {
+    subscriptions: ['hbo'],
+    includeFree: false,
+  })
 })

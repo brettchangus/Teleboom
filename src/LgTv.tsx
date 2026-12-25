@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, LoaderCircle, ScanLine, Tv } from 'lucide-react'
+import { encode } from 'uqr'
 import { key, type Title } from './catalog.ts'
-import { useData, useLocal } from './data.ts'
+import { get, useData, useLocal } from './data.ts'
+import { useTvEpisodes } from './TvEpisodes.tsx'
+import type { services, WatchLinks } from './services.ts'
 
-type Status = { address: string | null }
+type Status = {
+  address?: string | null
+  remote?: boolean
+  connected?: boolean
+  homeUrl?: string
+  phones?: number
+}
 
 async function tvRequest<T>(action: string, body: object = {}, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/lg/' + action, {
@@ -13,12 +22,147 @@ async function tvRequest<T>(action: string, body: object = {}, signal?: AbortSig
     body: JSON.stringify(body),
   })
   const result = await response.json()
+  if (response.status === 401) throw new BrowserExpired()
   if (!response.ok) throw new Error(result.error ?? 'Unable to contact the TV.')
   return result as T
 }
 
+class BrowserExpired extends Error {}
+
 function message(error: unknown) {
+  if (error instanceof TypeError)
+    return 'Check that the PC is running Teleboom and connected to Wi-Fi.'
   return error instanceof Error ? error.message : 'The TV request failed. Please try again.'
+}
+
+// The code stays in the URL fragment, which browsers don't send to the server.
+const connectHash = '#connect='
+
+function ConnectQr({ url }: { url: string }) {
+  const { size, data } = encode(url, { border: 4 })
+  const path = data
+    .flatMap((row, y) => row.map((dark, x) => (dark ? 'M' + x + ' ' + y + 'h1v1h-1z' : '')))
+    .join('')
+  return (
+    <svg className="qr" viewBox={'0 0 ' + size + ' ' + size} role="img" aria-label="Phone connection QR code">
+      <path d={path} />
+    </svg>
+  )
+}
+
+function BrowserControls({ status, refresh }: { status: Status; refresh: () => void }) {
+  const [code, setCode] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [phones, setPhones] = useState(status.phones ?? 0)
+  const phonesBefore = useRef(0)
+  const panel = useRef<HTMLDivElement>(null)
+  const remote = status.remote
+  useEffect(() => {
+    if (!code) return
+    const timer = setTimeout(() => setCode(''), 300000)
+    return () => clearTimeout(timer)
+  }, [code])
+  // Phones connect from their own page, so the PC has to check for them.
+  useEffect(() => {
+    if (remote) return
+    const controller = new AbortController()
+    const timer = setInterval(() => {
+      get<Status>('lg', controller.signal)
+        .then(({ phones = 0 }) => {
+          if (controller.signal.aborted) return
+          setPhones(phones)
+          if (phones > phonesBefore.current) setCode('')
+        })
+        .catch(() => {})
+    }, 2000)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
+  }, [remote, code])
+  useEffect(() => {
+    if (!remote || !location.hash.startsWith(connectHash)) return
+    const scanned = location.hash.slice(connectHash.length)
+    // Codes work once, so remove it before a reload or bookmark can reuse it.
+    history.replaceState(history.state, '', location.pathname + location.search)
+    panel.current?.scrollIntoView({ block: 'center' })
+    if (!status.connected) run('connect', scanned)
+  }, [])
+  async function run(action: 'code' | 'connect' | 'disconnect' | 'revoke', scanned?: string) {
+    setBusy(true)
+    setNotice('')
+    try {
+      const result = await tvRequest<{ code?: string; phones?: number }>(
+        action,
+        scanned ? { code: scanned } : {},
+      )
+      phonesBefore.current = result.phones ?? 0
+      setPhones(phonesBefore.current)
+      setCode(result.code ?? '')
+      if (remote) refresh()
+      else if (action === 'revoke') setNotice('All browsers disconnected.')
+    } catch (e) {
+      if (e instanceof BrowserExpired) refresh()
+      else setNotice(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="browser-tv" ref={panel}>
+      {remote ? (
+        status.connected ? (
+          <>
+            <p>
+              {status.address
+                ? 'Connected through your PC. Keep Teleboom running there while you watch.'
+                : 'Pair the LG TV in Teleboom Settings on your PC.'}
+            </p>
+            <button className="tv-text" disabled={busy} onClick={() => run('disconnect')}>
+              Disconnect this browser
+            </button>
+          </>
+        ) : busy ? (
+          <p role="status">Connecting to your PC…</p>
+        ) : (
+          <p>
+            On your PC, open Teleboom Settings and choose <b>Connect phone</b> under LG TV. Scan the
+            QR code with this phone’s camera.
+          </p>
+        )
+      ) : (
+        <>
+          {phones > 0 ? (
+            <p className="phones" role="status">
+              <Check size={16} /> {phones} {phones === 1 ? 'phone' : 'phones'} connected
+            </p>
+          ) : (
+            <p>Control this TV from a phone on your home Wi-Fi.</p>
+          )}
+          <div className="tv-controls">
+            <button className="outline" disabled={busy} onClick={() => run('code')}>
+              {code ? 'New QR code' : phones > 0 ? 'Connect another phone' : 'Connect phone'}
+            </button>
+            <button className="tv-text" disabled={busy} onClick={() => run('revoke')}>
+              Disconnect All
+            </button>
+          </div>
+          {code && (
+            <div role="status">
+              <p>Scan with your phone’s camera within 5 minutes. Each code connects one phone.</p>
+              <ConnectQr url={status.homeUrl + '/?view=settings' + connectHash + code} />
+            </div>
+          )}
+        </>
+      )}
+      {notice && (
+        <div className="tv-notice" role="status">
+          {notice}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function LgSettings({ onPaired }: { onPaired?: () => void }) {
@@ -61,11 +205,13 @@ export function LgSettings({ onPaired }: { onPaired?: () => void }) {
         </h2>
         {data?.address && (
           <span className="tv-paired">
-            <Check size={14} /> Paired
+            <Check size={14} /> {data.remote ? 'Connected' : 'Paired'}
           </span>
         )}
       </div>
-      {data?.address ? (
+      {data?.remote ? (
+        <BrowserControls status={data} refresh={retry} />
+      ) : data?.address ? (
         <>
           <p>LG webOS · {data.address}</p>
           <div className="tv-controls">
@@ -76,6 +222,7 @@ export function LgSettings({ onPaired }: { onPaired?: () => void }) {
               Forget TV
             </button>
           </div>
+          {data.homeUrl && <BrowserControls status={data} refresh={retry} />}
         </>
       ) : data ? (
         <>
@@ -96,7 +243,11 @@ export function LgSettings({ onPaired }: { onPaired?: () => void }) {
                 if (e.key === 'Enter' && address.trim()) run('pair')
               }}
             />
-            <button className="action" disabled={!!busy || !address.trim()} onClick={() => run('pair')}>
+            <button
+              className="action"
+              disabled={!!busy || !address.trim()}
+              onClick={() => run('pair')}
+            >
               Pair TV
             </button>
           </div>
@@ -138,10 +289,38 @@ export function LgSettings({ onPaired }: { onPaired?: () => void }) {
   )
 }
 
-export function WatchOnTv({ item }: { item: Title }) {
+type TvApp = (typeof services)[number]
+
+export function WatchOnTv({
+  item,
+  region,
+  apps,
+  links,
+  loading,
+}: {
+  item: Title
+  region: string
+  apps: TvApp[]
+  links?: WatchLinks
+  loading: boolean
+}) {
   const { data, error, retry } = useData<Status>('lg')
-  const [links, saveLinks, saveFailed] = useLocal<Record<string, string>>('teleboom.netflix', {})
-  const savedId = links[key(item)]
+  const [savedLinks, saveLinks, saveFailed] = useLocal<Record<string, string>>(
+    'teleboom.netflix',
+    {},
+  )
+  const savedId = savedLinks[key(item)]
+  const [selection, select] = useState(apps[0].key)
+  const app = apps.find((s) => s.key === selection) ?? apps[0]
+  const netflix = app.key === 'netflix'
+  const {
+    picker,
+    pending,
+    launchLink: linkInfo,
+    selection: episodeSelection,
+    label,
+  } = useTvEpisodes(item.id, region, app.key, links?.[app.key])
+  const direct = netflix || (linkInfo?.tvTarget && !linkInfo.episode)
   const [pair, setPair] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -157,6 +336,21 @@ export function WatchOnTv({ item }: { item: Title }) {
     setBusy(true)
     setNotice('')
     try {
+      if (!netflix) {
+        const appOnly = mode === 'app' || !direct
+        await tvRequest('launch', {
+          service: app.key,
+          type: item.type,
+          id: item.id,
+          region,
+          appOnly,
+          ...episodeSelection,
+        })
+        setNotice(
+          appOnly ? 'Opening ' + app.name + ' on your TV.' : 'Sent to ' + app.name + ' on your TV.',
+        )
+        return
+      }
       let netflixId = mode === 'link' ? link.trim() : savedId
       if (mode === 'title' && !savedId) {
         const controller = new AbortController()
@@ -168,7 +362,9 @@ export function WatchOnTv({ item }: { item: Title }) {
         )
         if (controller.signal.aborted) return
         if (!result.netflixId) {
-          setNotice('Couldn’t verify a Netflix link for ' + item.title + '. You can save one below.')
+          setNotice(
+            'Couldn’t verify a Netflix link for ' + item.title + '. You can save one below.',
+          )
           setManual(true)
           return
         }
@@ -179,7 +375,7 @@ export function WatchOnTv({ item }: { item: Title }) {
         mode === 'app' ? { appOnly: true } : { netflixId },
       )
       if (mode === 'link' && result.netflixId) {
-        saveLinks({ ...links, [key(item)]: result.netflixId })
+        saveLinks({ ...savedLinks, [key(item)]: result.netflixId })
         setLink('')
       }
       setNotice(
@@ -188,20 +384,75 @@ export function WatchOnTv({ item }: { item: Title }) {
           : 'Title sent. If Netflix opens its home screen, select the title with your remote.',
       )
     } catch (e) {
+      if (e instanceof BrowserExpired) {
+        retry()
+        return
+      }
       setNotice(message(e))
       setManual(true)
     } finally {
       setBusy(false)
     }
   }
+  if (data?.remote && !data.address)
+    return (
+      <div className="tv-watch">
+        <strong>Watch on TV</strong>
+        <BrowserControls status={data} refresh={retry} />
+      </div>
+    )
   return (
     <div className="tv-watch">
       <div className="tv-controls">
-        <button className="action" disabled={!data || busy} onClick={() => watch('title')}>
-          {busy ? <LoaderCircle className="spin" size={17} /> : <Tv size={17} />} Watch on TV
+        {apps.length > 1 && (
+          <select
+            aria-label="TV streaming service"
+            value={app.key}
+            disabled={busy}
+            onChange={(e) => {
+              select(e.target.value)
+              setNotice('')
+              setManual(false)
+            }}
+          >
+            {apps.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {picker}
+        <button
+          className="action"
+          disabled={!data || busy || (!netflix && (loading || pending))}
+          onClick={() => watch('title')}
+        >
+          {busy ? <LoaderCircle className="spin" size={17} /> : <Tv size={17} />}
+          {netflix
+            ? 'Watch on TV'
+            : loading || pending
+              ? 'Checking TV link…'
+              : direct
+                ? (label ?? 'Watch on TV')
+                : 'Open app on TV'}
         </button>
-        <span>Netflix · {data?.address ? (savedId ? 'Saved link' : 'LG TV') : 'Pair LG TV'}</span>
-        {data?.address && (
+        <span>
+          {apps.length === 1 && app.name + ' · '}
+          {!data
+            ? 'Checking TV…'
+            : data.address
+              ? netflix && savedId
+                ? 'Saved link'
+                : 'LG TV'
+              : 'Pair LG TV'}
+        </span>
+        {!netflix && direct && data?.address && (
+          <button className="tv-text" disabled={busy} onClick={() => watch('app')}>
+            Open app only
+          </button>
+        )}
+        {netflix && data?.address && (
           <button className="tv-text" onClick={() => setManual(!manual)} aria-expanded={manual}>
             Options
           </button>
@@ -215,7 +466,7 @@ export function WatchOnTv({ item }: { item: Title }) {
           }}
         />
       )}
-      {manual && data?.address && (
+      {netflix && manual && data?.address && (
         <div className="tv-controls tv-manual">
           <input
             aria-label="Netflix title link or ID"
@@ -231,7 +482,7 @@ export function WatchOnTv({ item }: { item: Title }) {
               className="tv-text"
               disabled={busy}
               onClick={() => {
-                const next = { ...links }
+                const next = { ...savedLinks }
                 delete next[key(item)]
                 saveLinks(next)
                 setNotice('Saved link removed. Watch on TV will look up the title again.')

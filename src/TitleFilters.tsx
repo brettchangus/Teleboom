@@ -2,6 +2,9 @@ import { useId, useState, type ReactNode } from 'react'
 import { Check, SlidersHorizontal, Star, X } from 'lucide-react'
 import { contentGroups, ratings, releaseYears, type Limits, type Medium } from './catalog.ts'
 
+// A 10 is already the top score.
+const minimum = (value: number) => (value === 10 ? '10' : value + '+')
+
 function Options({
   label,
   values,
@@ -19,7 +22,7 @@ function Options({
       <div>
         {[...values, undefined].map((value) => (
           <button key={value ?? 'all'} aria-pressed={value === selected} onClick={() => select(value)}>
-            {value ?? 'All'}
+            {value ? minimum(value) : 'All'}
           </button>
         ))}
       </div>
@@ -73,12 +76,12 @@ export function TitleFilters({
           <div className="active-limits">
             {minYear && (
               <button onClick={() => year()} aria-label="Clear release date filter">
-                {minYear}+ <X size={14} />
+                {minimum(minYear)} <X size={14} />
               </button>
             )}
             {minRating && (
               <button onClick={() => rating()} aria-label="Clear rating filter">
-                <Star size={13} fill="currentColor" /> {minRating}+ <X size={14} />
+                <Star size={13} fill="currentColor" /> {minimum(minRating)} <X size={14} />
               </button>
             )}
             {selected.map(({ id, label }) => (
@@ -113,7 +116,7 @@ export function TitleFilters({
           </div>
         </div>
         <div className="limit-footer">
-          <span>Year and user rating are minimums. Select any combination of US content ratings.</span>
+          <span>Select any combination of US content ratings.</span>
           {count > 0 && <button onClick={() => change({})}>Reset filters</button>}
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { isFree, sortOffers, type Offer, type Title } from './catalog.ts'
+import { isFree, sortOffers, words, type Offer, type Title } from './catalog.ts'
 
 // TMDB distinguishes subscription tiers from storefronts and add-on channels.
 // The bundled examples have names only, so keep exact aliases for them too.
@@ -52,16 +52,62 @@ export interface Preferences {
   includeFree: boolean
 }
 
-export function hasNetflix(offers: Offer[]) {
-  const netflix = services.find((s) => s.key === 'netflix')!
-  return offers.some(
-    (offer) =>
-      (offer.kind === 'included' || offer.kind === 'flatrate') &&
-      (offer.providerId != null
-        ? netflix.ids.includes(offer.providerId)
-        : [netflix.name, ...netflix.aliases].includes(offer.name)),
+export type WatchLink = {
+  url: string
+  episode?: boolean
+  tvTarget?: string
+  linkedEpisode?: string
+  episodePicker?: boolean
+}
+export type TvSeason = {
+  seasons: number[]
+  episodes: { number: number; title: string; tvTarget: string }[]
+}
+export type WatchLinks = Record<string, WatchLink | undefined>
+
+export function subscription(offer: Offer) {
+  if (offer.kind !== 'included' && offer.kind !== 'flatrate') return
+  return services.find((s) =>
+    offer.providerId != null
+      ? s.ids.includes(offer.providerId)
+      : [s.name, ...s.aliases].some((n) => n.toLowerCase() === offer.name.trim().toLowerCase()),
   )
 }
+
+// Plans and add-on channels are separate TMDB providers for the same service.
+function brand(name: string) {
+  return words(name.replaceAll('+', ' plus '))
+    .replace(/ (amazon|apple tv|roku premium) channel$/, '')
+    .replace(/ (standard )?(free )?with ads$/, '')
+    .replace(/ (premium plus|premium|essential|free)$/, '')
+}
+export function serviceCount(offers: Offer[]) {
+  const names = offers.map(({ name }) => {
+    const id = brand(name)
+    return services.find((s) => [s.name, ...s.aliases].some((n) => brand(n) === id))?.key ?? id
+  })
+  return new Set(names).size
+}
+
+export function watchProvider(offer: Offer) {
+  if (offer.kind === 'ads' || offer.kind === 'free') {
+    switch (offer.name.toLowerCase()) {
+      case 'kanopy':
+        return 'kanopy'
+      case 'pluto tv':
+        return 'pluto'
+      case 'tubi':
+      case 'tubi tv':
+        return 'tubi'
+    }
+  }
+  return subscription(offer)?.key
+}
+
+export function hasNetflix(offers: Offer[]) {
+  return offers.some((offer) => subscription(offer)?.key === 'netflix')
+}
+// Requests without preferences. A new browser starts with initialPreferences.
 export const defaults: Preferences = { subscriptions: [], includeFree: false }
 export type Collection = 'mine' | 'public' | 'all'
 
@@ -73,6 +119,15 @@ export function preferences(value: Partial<Preferences> | null): Preferences {
       .filter((k) => Array.isArray(selected) && selected.includes(k)),
     includeFree: value?.includeFree === true,
   }
+}
+
+// Subscriptions start on and free services off. Earlier versions started with no
+// subscriptions and saved that on the first visit, so it isn't a choice to keep.
+export function initialPreferences(older: Partial<Preferences> | null): Preferences {
+  const prefs = preferences(older)
+  return prefs.subscriptions.length
+    ? prefs
+    : { ...prefs, subscriptions: services.map((s) => s.key) }
 }
 
 export function providerIds(prefs: Preferences) {
@@ -95,16 +150,8 @@ export function offersFor(offers: Offer[], prefs: Preferences) {
       if (prefs.includeFree) visible.push(offer)
       continue
     }
-    const match =
-      offer.kind === 'flatrate' &&
-      services.find(
-        (s) =>
-          prefs.subscriptions.includes(s.key) &&
-          (offer.providerId != null
-            ? s.ids.includes(offer.providerId)
-            : [s.name, ...s.aliases].some((n) => n.toLowerCase() === offer.name.trim().toLowerCase())),
-      )
-    if (!match) {
+    const match = offer.kind === 'flatrate' && subscription(offer)
+    if (!match || !prefs.subscriptions.includes(match.key)) {
       visible.push(offer)
     } else if (!included.has(match.key)) {
       included.add(match.key)

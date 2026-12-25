@@ -5,6 +5,30 @@ import { isLocalTv } from './discovery.ts'
 export type Pairing = { address: string; fingerprint: string; clientKey: string }
 export class TvError extends Error {}
 
+export const tvApps = {
+  prime: 'amazon',
+  disney: 'com.disney.disneyplus-prod',
+  hbo: 'com.wbd.stream',
+  'apple-tv': 'com.apple.appletv',
+  'youtube-tv': 'youtube.leanback.ytv.v1',
+}
+export type AppRequest = { app: keyof typeof tvApps; target?: string }
+
+export function launchPayload(request?: string | AppRequest) {
+  if (typeof request !== 'object') return netflixPayload(request)
+  const { app, target } = request
+  if (!Object.hasOwn(tvApps, app)) throw new TvError('Unsupported TV app.')
+  const id = tvApps[app]
+  if (!target) return { id }
+  // Match LG Search. HBO MAX opens its home screen for a bare video UUID.
+  const contentId = app === 'hbo' ? 'bolt-video-' + target + '?utm_source=universal_search' : target
+  const params =
+    app === 'hbo' || app === 'disney'
+      ? { contentTarget: contentId, handledBy: 'app' }
+      : { contentTarget: contentId }
+  return { id, contentId, params }
+}
+
 export function netflixPayload(titleId?: string) {
   if (!titleId) return { id: 'netflix' }
   if (!/^\d{5,12}$/.test(titleId)) throw new TvError('Invalid Netflix title ID.')
@@ -30,13 +54,13 @@ function openSocket(address: string) {
 
 export function webos(
   device: string | Pairing,
-  titleId?: string,
+  titleId?: string | AppRequest,
   connect = openSocket,
 ): Promise<Pairing> {
   const pairing = typeof device === 'string' ? null : device
   const address = typeof device === 'string' ? device : device.address
   if (!isLocalTv(address)) throw new TvError('Enter the TV’s local IPv4 address.')
-  const launch = netflixPayload(titleId)
+  const launch = launchPayload(titleId)
   return new Promise((resolve, reject) => {
     const socket = connect(address)
     let fingerprint = ''
@@ -95,7 +119,7 @@ export function webos(
       if (msg?.type === 'error' || msg?.payload?.returnValue === false)
         return fail(
           sent
-            ? 'The TV rejected the request. Check that Netflix is installed and signed in.'
+            ? 'The TV rejected the request. Check that the app is installed and signed in.'
             : 'Pairing was not accepted. Pair the TV again in Settings.',
         )
       if (msg?.type === 'registered' && !sent) {
@@ -117,7 +141,7 @@ export function webos(
           }),
         )
       } else if (sent && msg?.type === 'response' && msg.id === 'launch' && pairing) {
-        if (msg.payload?.returnValue !== true) return fail('The TV did not confirm the Netflix request.')
+        if (msg.payload?.returnValue !== true) return fail('The TV did not confirm the launch request.')
         finish()
         resolve(pairing)
       }

@@ -78,7 +78,7 @@ nav,
 .brand,
 .row,
 .shortcuts > div,
-form,
+[role='search'],
 .filter-bar,
 .facts,
 .meta,
@@ -135,15 +135,6 @@ nav button[aria-current]:after {
   margin-left: auto;
   color: #eeeef6;
 }
-.bar .region {
-  padding-left: 24px;
-  border-left: 1px solid var(--stroke);
-  color: #eeeef6;
-  gap: 7px;
-}
-.region svg:last-child {
-  color: var(--muted);
-}
 .hero {
   position: relative;
   isolation: isolate;
@@ -197,7 +188,7 @@ h1 {
   margin: 14px 0 30px;
   letter-spacing: -0.015em;
 }
-form {
+[role='search'] {
   position: relative;
   width: min(47vw, 690px);
   background: rgba(32, 30, 45, 0.96);
@@ -207,7 +198,7 @@ form {
   box-shadow: 0 10px 30px #04031230;
   gap: 14px;
 }
-form:focus-within {
+[role='search']:focus-within {
   border-color: #b593ff;
   box-shadow: 0 0 0 3px #ad8bff23;
 }
@@ -506,7 +497,6 @@ h2 svg {
   background: #726d80;
   margin-right: 4px;
 }
-.card .save,
 .close {
   position: absolute;
   top: 11px;
@@ -582,12 +572,8 @@ h2 svg {
   color: #24153b;
 }
 .poster-tag[data-kind='theatre'] {
-  display: inline-flex;
-  padding: 5px 11px;
-  border-radius: 999px;
   background: #ffda91;
   color: #2c1b12;
-  box-shadow: 0 2px 6px #0004;
 }
 footer {
   gap: 22px;
@@ -857,16 +843,15 @@ h3 {
   font-size: 20px;
   letter-spacing: -0.035em;
 }
+.where .see {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 .where span {
   font-size: 13px;
   margin-left: 4px;
   color: var(--muted);
-}
-.details a.action {
-  padding: 0 14px;
-  gap: 5px;
-  font-size: 14px;
-  height: 38px;
 }
 .offers {
   margin-top: 22px;
@@ -901,6 +886,31 @@ h4 {
   height: 29px;
   border-radius: 6px;
 }
+.offers a.watch-link {
+  max-width: 100%;
+  flex-wrap: wrap;
+  border-color: #ae89ff50;
+  background: #a080ff0e;
+}
+.offers .watch-link span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #d4baff;
+  font-weight: 650;
+  font-size: 13px;
+  margin-left: 5px;
+}
+.offers a.watch-link:hover {
+  background: #a080ff22;
+  border-color: var(--accent);
+}
+.tv-controls select {
+  width: auto;
+  max-width: 100%;
+  padding: 9px 26px 9px 12px;
+  font-size: 16px;
+}
 select {
   background: #292633;
   width: 100%;
@@ -924,7 +934,7 @@ select {
   .hero:before {
     background-position: left 36vw top 22%;
   }
-  form {
+  [role='search'] {
     width: 52vw;
   }
 }
@@ -963,13 +973,10 @@ select {
   .feature {
     bottom: 26px;
   }
-  .bar .region {
-    padding-left: 15px;
-  }
   nav {
     gap: 18px;
   }
-  form {
+  [role='search'] {
     width: 56vw;
     gap: 9px;
   }
@@ -1019,7 +1026,7 @@ select {
   .hero p {
     font-size: 15px;
   }
-  form {
+  [role='search'] {
     width: 61vw;
   }
   .meta {
@@ -1064,7 +1071,7 @@ select {
     color: #cca6ff;
     -webkit-text-fill-color: currentColor;
   }
-  form {
+  [role='search'] {
     width: 100%;
     border-radius: 13px;
     padding: 5px;
@@ -1111,12 +1118,6 @@ select {
   .title-link strong {
     font-size: 15px;
     margin-top: 10px;
-  }
-  .card .save {
-    top: 7px;
-    right: 7px;
-    width: 31px;
-    height: 31px;
   }
   .poster {
     border-radius: 10px;
@@ -1187,11 +1188,6 @@ select {
   dialog {
     border-radius: 15px;
   }
-  .details a.action {
-    font-size: 12px;
-    padding: 0 9px;
-    height: 32px;
-  }
   h3 {
     font-size: 18px;
   }
@@ -1242,9 +1238,6 @@ select {
   .bar button {
     font-size: 13px !important;
   }
-  .bar .region {
-    gap: 5px;
-  }
   .bar .saved svg {
     width: 20px;
     height: 20px;
@@ -1270,9 +1263,6 @@ select {
   .brand {
     font-size: 22px;
     gap: 7px;
-  }
-  .bar .region {
-    padding-left: 10px;
   }
   .bar button {
     font-size: 12px !important;
@@ -1467,6 +1457,12 @@ select {
   height: 39px;
   border-radius: 10px;
 }
+.service-control > svg {
+  width: 39px;
+  height: 39px;
+  padding: 7px;
+  color: var(--accent);
+}
 .service-control:hover {
   color: #d3bbff;
 }
@@ -1484,6 +1480,140 @@ select {
 }
 .preference-side select {
   cursor: pointer;
+}
+.browser-tv {
+  font-size: 15px;
+  line-height: 1.45;
+  color: #ccc6d9;
+}
+.lg-panel .tv-controls + .browser-tv {
+  margin-top: 16px;
+  border-top: 1px solid var(--stroke);
+  padding-top: 4px;
+}
+.browser-tv p {
+  margin: 10px 0 14px;
+}
+.browser-tv .phones {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #99f3c8;
+}
+.qr {
+  display: block;
+  width: min(100%, 220px);
+  background: white;
+  border-radius: 12px;
+  shape-rendering: crispEdges;
+}
+.tv-watch .tv-controls select {
+  max-width: 100%;
+}
+.episode-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 0 100%;
+  min-width: 0;
+  gap: 8px;
+  margin: 4px 0;
+}
+.tv-controls .episode-choice select {
+  min-width: 0;
+  width: 100%;
+  padding-right: 12px;
+  text-overflow: ellipsis;
+}
+.episode-choice ~ .tv-text {
+  flex-basis: auto;
+}
+.tv-test-page {
+  max-width: 490px;
+}
+.tv-test-page .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+}
+.tv-test-page .preference-grid {
+  grid-template-columns: 1fr;
+}
+.tv-test summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+}
+.tv-test summary::-webkit-details-marker {
+  display: none;
+}
+.tv-test summary > svg {
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.tv-test [open] > summary > svg {
+  transform: rotate(180deg);
+}
+.tv-test h2 svg {
+  color: var(--accent);
+}
+.tv-test label {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.tv-test .tv-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tv-test .tv-controls input,
+.tv-test .tv-controls button {
+  width: 100%;
+  height: 46px;
+  font-size: 16px;
+}
+.tv-test [role='alert'] {
+  color: #ffc490;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.tv-test small {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.tv-test small svg {
+  margin-top: 2px;
+}
+.tv-results {
+  display: grid;
+  margin-top: 18px;
+  gap: 10px;
+  font-size: 14px;
+}
+.tv-results > div,
+.tv-results strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tv-results strong {
+  color: #ffcc96;
+  font-weight: 600;
+}
+.tv-results strong[data-result='testing'],
+.tv-results strong[data-result='cancelled'] {
+  color: var(--muted);
+}
+.tv-results strong[data-result='confirmed'] {
+  color: #99f3c8;
 }
 .autosave {
   gap: 7px;
@@ -1509,9 +1639,6 @@ select {
 @media (max-width: 900px) {
   .bar {
     column-gap: 12px;
-  }
-  .bar .region {
-    padding-left: 12px;
   }
   .bar .brand {
     font-size: 24px;
@@ -1540,9 +1667,6 @@ select {
   }
 }
 @media (max-width: 400px) {
-  .bar .region svg:last-child {
-    display: none;
-  }
   .bar .brand {
     font-size: 21px;
   }

@@ -7,13 +7,29 @@ import {
   matchesLimits,
   rankGenre,
   releaseYears,
+  searchOrder,
   ratings,
   type Details,
   type Medium,
 } from '../src/catalog.ts'
 import { genreName, isGenre } from '../src/genres.ts'
 import { ApiError, createTmdb, rankSuggestions, suggestionLimit, type Query } from './tmdb.ts'
-import { preferences, offersFor, matchesCollection } from '../src/services.ts'
+import {
+  preferences,
+  offersFor,
+  matchesCollection,
+  watchProvider,
+  type WatchLinks,
+} from '../src/services.ts'
+import {
+  destination,
+  normalizeDisney,
+  sampleDestinations,
+  seriesPages,
+  watchLinks,
+} from './watch.ts'
+import { createEpisodeLookup, seriesId } from './episodes.ts'
+import type { BrowserAccess } from './browserAccess.ts'
 import examples from './sample.json' with { type: 'json' }
 
 const sample = examples as Details[]
@@ -47,25 +63,99 @@ function sampleCatalog({ type, free, query, page, prefs, collection, genre, ...l
     .filter((t) => matchesLimits(t, limits, today))
     .filter(
       (t) =>
-        !genre || (hasReleased(t.releaseDate, today) && t.genres.includes(genreName(genre, t.type))),
+        !genre ||
+        (hasReleased(t.releaseDate, today) && t.genres.includes(genreName(genre, t.type))),
     )
     .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     .filter((t) => !free || matchesCollection(t, collection))
-  const items = genre ? rankGenre(matches) : query || free ? freeFirst(matches) : matches
+  const items = genre
+    ? rankGenre(matches)
+    : query
+      ? searchOrder(matches, query)
+      : free
+        ? freeFirst(matches)
+        : matches
   return { items: items.slice((page - 1) * 20, page * 20), more: page * 20 < items.length }
 }
 
-export function api(token?: string, apiKey?: string, { localTV = true } = {}) {
+export function api(
+  token?: string,
+  apiKey?: string,
+  { localTV = true, home }: { localTV?: boolean; home?: BrowserAccess } = {},
+) {
   const router = express.Router()
   const live = token || apiKey ? createTmdb(token, apiKey) : null
+  const lookup = createEpisodeLookup()
+  const watchCache = new Map<string, { expires: number; value: WatchLinks }>()
+  async function links(
+    type: Medium,
+    id: number,
+    region: string,
+    includeFree = false,
+  ): Promise<WatchLinks> {
+    const key = type + '/' + id
+    const cacheKey = [key, region, includeFree].join(':')
+    const cached = watchCache.get(cacheKey)
+    if (cached && cached.expires > Date.now()) return cached.value
+    const prefs = { subscriptions: [], includeFree }
+    const offers = live
+      ? (await live.details(type, id, region, prefs)).offers
+      : offersFor(sample.find((t) => t.type === type && t.id === id)?.offers ?? [], prefs)
+    const wanted = new Set(offers.map(watchProvider).filter((key): key is string => !!key))
+    const result: WatchLinks = {}
+    const netflix = verifiedNetflix[key] ?? sampleNetflix[key]
+    if (wanted.has('netflix') && netflix) {
+      result.netflix = { url: 'https://www.netflix.com/title/' + netflix }
+      wanted.delete('netflix')
+    }
+    if (region === 'US') {
+      const verified = live && seriesPages[key] ? [seriesPages[key]] : []
+      for (const url of [...verified, ...(sampleDestinations[key] ?? [])]) {
+        const match = destination(type, url)
+        if (live && type === 'tv' && match?.[0] === 'apple-tv') continue
+        if (match && wanted.delete(match[0])) result[match[0]] = match[1]
+      }
+    }
+    if (live && wanted.size) {
+      Object.assign(result, await watchLinks(type, await live.titleLinks(type, id), wanted, region))
+    }
+    if (live && region === 'US') {
+      if (result.disney) result.disney = await normalizeDisney(type, result.disney)
+      if (type === 'tv') {
+        for (const service of ['disney', 'hbo']) {
+          const link = result[service]
+          if (link && seriesId(service, link.url)) link.episodePicker = true
+        }
+      }
+    }
+    if (Object.keys(result).length) {
+      if (watchCache.size >= 300) watchCache.delete(watchCache.keys().next().value!)
+      watchCache.set(cacheKey, { expires: Date.now() + 900_000, value: result })
+    }
+    return result
+  }
+  async function episodes(id: number, service: string, region: string, season: number) {
+    if (!live || region !== 'US' || !['disney', 'hbo'].includes(service))
+      throw new ApiError(404, 'No TV episode list for this service.')
+    const link = (await links('tv', id, region))[service]
+    if (!link?.episodePicker) throw new ApiError(404, 'No episode list for this show.')
+    try {
+      return await lookup(service, link.url, season)
+    } catch {
+      throw new ApiError(502, 'Couldn’t load episodes. Try again or open the app.')
+    }
+  }
   if (localTV) {
     router.use(
       '/lg',
-      lgRouter(async (type, id) => {
-        const key = type + '/' + id
-        if (verifiedNetflix[key]) return verifiedNetflix[key]
-        return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
-      }),
+      lgRouter(
+        async (type, id) => {
+          const key = type + '/' + id
+          if (verifiedNetflix[key]) return verifiedNetflix[key]
+          return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
+        },
+        { links, episodes, home },
+      ),
     )
   }
   router.get('/config', async (_req, res) => {
@@ -105,7 +195,9 @@ export function api(token?: string, apiKey?: string, { localTV = true } = {}) {
     const genre = req.query.genre
     const minYear = req.query.minYear === undefined ? undefined : Number(req.query.minYear)
     const minRating = req.query.minRating === undefined ? undefined : Number(req.query.minRating)
-    const contentRatings = req.query.contentRatings ? String(req.query.contentRatings).split(',') : []
+    const contentRatings = req.query.contentRatings
+      ? String(req.query.contentRatings).split(',')
+      : []
     if (genre !== undefined && (typeof genre !== 'string' || !isGenre(genre) || query))
       throw new ApiError(400, 'Invalid genre filter.')
     if (
@@ -138,6 +230,20 @@ export function api(token?: string, apiKey?: string, { localTV = true } = {}) {
           : 'all',
     }
     res.json(live ? await live.catalog(options) : sampleCatalog(options))
+  })
+  router.get('/episodes/:id/:service/:season', async (req, res) => {
+    const { id, service, season } = req.params
+    if (!/^[1-9]\d{0,9}$/.test(id) || !/^[1-9]\d{0,2}$/.test(season))
+      throw new ApiError(400, 'Invalid series or season.')
+    res.json(await episodes(Number(id), service, res.locals.region, Number(season)))
+  })
+  router.get('/watch/:type/:id', async (req, res) => {
+    const { type, id } = req.params
+    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
+      throw new ApiError(400, 'Invalid title.')
+    res.json(
+      await links(type as Medium, Number(id), res.locals.region, res.locals.prefs.includeFree),
+    )
   })
   router.get('/title/:type/:id', async (req, res) => {
     const { type, id } = req.params

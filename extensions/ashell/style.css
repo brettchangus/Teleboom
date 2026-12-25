@@ -1,0 +1,93 @@
+.ios-shortcuts {
+  scroll-margin-top: 16px;
+}
+.ios-shortcuts h2 svg,
+.ios-actions svg {
+  color: var(--accent);
+}
+.phone-launch,
+.phone-provider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.phone-launch {
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.phone-launch + .phone-launch {
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.phone-provider {
+  font-weight: 650;
+  color: white;
+}
+.phone-provider img {
+  border-radius: 7px;
+}
+.phone-launch .tv-text {
+  text-align: right;
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.phone-launch .action svg {
+  color: inherit;
+}
+.ios-actions .tv-controls + h4 {
+  margin-top: 16px;
+}
+.ios-shortcuts ol {
+  margin: 0 0 18px;
+  padding-left: 22px;
+  color: #ccc6d9;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ios-shortcuts li + li {
+  margin-top: 9px;
+}
+.ios-shortcuts li::marker,
+.ios-shortcuts summary {
+  color: var(--accent);
+  font-weight: 650;
+}
+.ios-shortcuts b {
+  color: white;
+}
+.ios-shortcuts summary {
+  cursor: pointer;
+  font-size: 15px;
+  padding: 10px 0;
+}
+.ios-shortcuts .tv-controls {
+  margin-bottom: 8px;
+}
+.ios-shortcuts .tv-controls a {
+  justify-content: center;
+  width: 100%;
+}
+.ios-shortcuts pre,
+.ios-shortcuts textarea {
+  width: 100%;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--stroke);
+  padding: 12px;
+  font: 14px/1.55 monospace;
+  color: #dfd4ff;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ios-shortcuts pre {
+  user-select: all;
+}
+.ios-shortcuts .tv-controls input {
+  font-size: 16px;
+}
+.ios-shortcuts details:last-child {
+  border-top: 1px solid var(--stroke);
+  padding-top: 5px;
+}

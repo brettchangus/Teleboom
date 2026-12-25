@@ -4,7 +4,6 @@ import {
   Bookmark,
   ChevronDown,
   CirclePlay,
-  Globe2,
   Info,
   SearchX,
   Settings as Gear,
@@ -17,6 +16,7 @@ import {
   freeFirst,
   matchesLimits,
   rankGenre,
+  searchOrder,
   key,
   type Config,
   type Filter,
@@ -25,18 +25,19 @@ import {
   type Title,
 } from './catalog.ts'
 import { genreName, genres, isGenre, type Genre } from './genres.ts'
-import { get, useData, useLocal, usePages } from './data.ts'
+import { get, readLocal, useData, useLocal, usePages } from './data.ts'
 import { Settings } from './Settings.tsx'
+import { TvTestPage } from './TvConnectionTest.tsx'
 import { SearchBox } from './SearchBox.tsx'
 import { TitleFilters } from './TitleFilters.tsx'
-import { defaults, matchesCollection, preferences, watchParams } from './services.ts'
+import { initialPreferences, matchesCollection, preferences, watchParams } from './services.ts'
 import { Card, Failure, LibraryContext, Loading, Modal, Shelf, TitleDialog } from './Titles.tsx'
 
 const nav = {
   discover: 'Discover',
   movie: 'Movies',
   tv: 'TV Shows',
-  free: 'Free to watch',
+  free: 'Included for me',
   saved: 'Watchlist',
   trending: 'Trending now',
   settings: 'Settings',
@@ -189,7 +190,7 @@ function ResultGrid({
       {!!items.length && (
         <div className="grid">
           {(sort ? sort(items) : items).map((t) => (
-            <Card preview item={t} key={key(t)} limits={limits} />
+            <Card item={t} key={key(t)} limits={limits} />
           ))}
         </div>
       )}
@@ -243,13 +244,13 @@ function Watchlist({ type, mineOnly, limits }: { type: Filter; mineOnly: boolean
       (!mineOnly || matchesCollection(t, 'mine')) &&
       matchesLimits(t, limits, today),
   )
-  if (!saved.length) return <Empty>Use the bookmark on a title to save it here.</Empty>
+  if (!saved.length) return <Empty>Open a title and select Watchlist to save it here.</Empty>
   return (
     <>
       {matches.length > 0 && (
         <div className="grid">
           {matches.map((t) => (
-            <Card preview item={t} key={key(t)} limits={limits} />
+            <Card item={t} key={key(t)} limits={limits} />
           ))}
         </div>
       )}
@@ -295,7 +296,13 @@ function Browse({
     : view === 'search'
       ? 'Results for “' + query + '”'
       : nav[view]
-  const sort = isGenre(view) ? rankGenre : query || free ? freeFirst : undefined
+  const sort = isGenre(view)
+    ? rankGenre
+    : query
+      ? (items: Title[]) => searchOrder(items, query)
+      : free
+        ? freeFirst
+        : undefined
   const setupMessage =
     subscriptions && !prefs.subscriptions.length
       ? 'Select at least one subscription in Settings to see titles included in your plans.'
@@ -312,7 +319,7 @@ function Browse({
   if (limits.contentRatings?.length) filters.set('contentRatings', limits.contentRatings.join(','))
   const url = 'catalog?' + params + '&' + filters
   const showTypes = view !== 'movie' && view !== 'tv'
-  const filterNote = [query && !free && hasOptions && 'Free first', sample && 'Sample catalog · US']
+  const filterNote = [query && !free && hasOptions && 'Best match, then free', sample && 'Sample catalog · US']
     .filter(Boolean)
     .join(' · ')
 
@@ -385,7 +392,10 @@ function App({ config }: { config: Config }) {
   }, [view, query])
   const [selected, open] = useState<Title | null>(null)
   const [about, showAbout] = useState(false)
-  const [stored, changePrefs, prefsFailed] = useLocal('teleboom.services', defaults)
+  const [stored, changePrefs, prefsFailed] = useLocal(
+    'teleboom.preferences',
+    initialPreferences(readLocal('teleboom.services', null)),
+  )
   // Preserve the saved switch position from before it was renamed.
   const [mineOnly, setMineOnly, filterFailed] = useLocal('teleboom.freeOnly', false)
   const prefs = preferences(stored)
@@ -478,15 +488,6 @@ function App({ config }: { config: Config }) {
           <nav>{(['discover', 'movie', 'tv', 'free'] as const).map(navButton)}</nav>
           {navButton('saved')}
           <button
-            className="region"
-            aria-label="Watch region and data source"
-            onClick={() => showAbout(true)}
-          >
-            <Globe2 size={18} />
-            {region}
-            <ChevronDown size={15} />
-          </button>
-          <button
             className="settings-link"
             title="Settings"
             aria-label="Settings"
@@ -539,25 +540,10 @@ function App({ config }: { config: Config }) {
       </footer>
       {selected && <TitleDialog item={selected} close={() => open(null)} />}
       {about && (
-        <Modal label="Watch region" close={() => showAbout(false)}>
+        <Modal label="About Teleboom" close={() => showAbout(false)}>
           <div className="settings">
-            <h2>Watch region</h2>
-            <p>Streaming options vary by country. Choose where you’re watching from.</p>
-            <select
-              aria-label="Country"
-              value={region}
-              disabled={config.sample}
-              onChange={(e) => {
-                setCountry(e.target.value)
-                showAbout(false)
-              }}
-            >
-              {config.regions.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            <h2>About Teleboom</h2>
+            <p>See which streaming services have a movie or TV show in your region.</p>
             {config.sample && (
               <>
                 <h3>Sample catalog</h3>
@@ -588,4 +574,5 @@ function Root() {
   const { data, error, retry } = useData<Config>('config')
   return error ? <Failure error={error} retry={retry} /> : data ? <App config={data} /> : <Loading />
 }
-createRoot(document.getElementById('root')!).render(<Root />)
+const tvTest = new URLSearchParams(location.search).get('view') === 'tv-test'
+createRoot(document.getElementById('root')!).render(tvTest ? <TvTestPage /> : <Root />)

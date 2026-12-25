@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Globe2, CirclePlay } from 'lucide-react'
 import { services, type Preferences } from './services.ts'
 import type { Config } from './catalog.ts'
 import { LgSettings } from './LgTv.tsx'
+import { TvConnectionTest } from './TvConnectionTest.tsx'
 
 type SettingsProps = {
   prefs: Preferences
@@ -13,7 +14,15 @@ type SettingsProps = {
   failed: boolean
 }
 
-export function Settings({ prefs, change, region, setRegion, config, back, failed }: SettingsProps) {
+export function Settings({
+  prefs,
+  change,
+  region,
+  setRegion,
+  config,
+  back,
+  failed,
+}: SettingsProps) {
   const selected = prefs.subscriptions
   return (
     <div className="wrap preference-page">
@@ -58,30 +67,22 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
               </button>
             )
           })}
+          <button
+            className="service-control"
+            role="switch"
+            aria-checked={prefs.includeFree}
+            onClick={() => change({ ...prefs, includeFree: !prefs.includeFree })}
+          >
+            <CirclePlay />
+            Free Services
+            <span className="switch">
+              <span />
+            </span>
+          </button>
         </section>
         <div className="preference-side">
           {config.localTV && <LgSettings />}
-          <section>
-            <h2>
-              <CirclePlay />
-              Free services
-            </h2>
-            <p>
-              Show library and ad-supported options like Kanopy, Hoopla and Pluto TV. Some require a
-              library card or account.
-            </p>
-            <button
-              className="service-control"
-              role="switch"
-              aria-checked={prefs.includeFree}
-              onClick={() => change({ ...prefs, includeFree: !prefs.includeFree })}
-            >
-              Include free services
-              <span className="switch">
-                <span />
-              </span>
-            </button>
-          </section>
+          <TvConnectionTest />
           <section>
             <h2>
               <Globe2 />
@@ -106,7 +107,7 @@ export function Settings({ prefs, change, region, setRegion, config, back, faile
       {!failed && (
         <small className="autosave">
           <Check size={15} /> Preferences save in this browser.
-          {config.localTV && ' TV pairing stays on this computer.'}
+          {config.localTV && ' TV pairing stays on the host PC.'}
         </small>
       )}
     </div>

@@ -1,6 +1,6 @@
 # Teleboom
 
-Find a movie or TV show and see which of your subscriptions already covers it. Teleboom puts included titles first, separates rentals and purchases, and can send a Netflix title directly to a paired LG webOS TV.
+Find a movie or TV show and see which of your subscriptions already covers it. Teleboom puts included titles first, separates rentals and purchases, and can open streaming apps on a paired LG webOS TV.
 
 ![Teleboom Discover page with search, genres and trending titles](docs/discover.jpg)
 
@@ -48,17 +48,54 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 
 ## Choose your subscriptions
 
-In **Settings**, select Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or Apple TV. All switches start off. Selections save automatically.
+In **Settings**, select Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or Apple TV. These start on, and **Free Services** starts off. Selections save automatically.
 
 | Option | What appears |
 | --- | --- |
 | **My Subscriptions** | Titles included with your selected plans. Separate add-on channels, store rentals and purchases do not qualify. |
-| **Include free services** | Free and ad-supported offers. Some services, such as Kanopy, may require a library card or account. |
-| **Free to watch** | Your subscriptions plus any free services you enabled. |
+| **Free Services** | Free and ad-supported offers. Some services, such as Kanopy, may require a library card or account. |
+| **Included for me** | Your subscriptions plus any free services you enabled. |
 
 Open a title for its cast, synopsis and viewing options. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
 
 ![Subscription switches, LG TV pairing and watch region in Settings](docs/settings.jpg)
+
+## Watch now
+
+Open a title and select **Watch now** next to a provider to open that title on your current device. **Watch episode** opens a specific episode. The service may ask you to sign in or choose a profile. If a direct link is unavailable, **Search** looks up the title on YouTube TV. Other listings open TMDB’s regional watch page. Rentals, purchases and add-on channels keep their own listings.
+
+Teleboom checks the title’s regional offers before showing links. In the US, opening a title in live mode can send its IMDb ID to [WatchHub](https://watchhub.strem.io/manifest.json) to find additional provider links. Enabling free services also allows links for Kanopy, Pluto TV and Tubi.
+
+On the local server, choose a service above the listings if several are available. **Watch on TV** sends a title identifier to the LG app when one is available. This is experimental on HBO MAX, Prime Video, Disney+ and Apple TV. **Open app on TV** launches the service so you can find the title with your remote. YouTube TV supports the app launch only. Pairing instructions are below.
+
+## Watch on TV from your phone
+
+On Windows, double-click **Start Teleboom.cmd** to start the home server with the current build. Keep the window open. Run `npm run build` after changing the app.
+
+On the paired PC, run `npm run build` and then `npm run home`. If you have more than one private network adapter, choose the PC’s home Wi-Fi address with `npm run home -- <PC-IP>`. Leave this server running. It serves the same app on the PC and your home network on port 4173 by default.
+
+1. On the PC, open [Teleboom Settings](http://127.0.0.1:4173/?view=settings). Pair the LG TV if needed, then choose **Connect phone**.
+2. Scan the QR code with the phone’s camera and open the link. Teleboom connects the phone and shows **Connected** in **Settings**. The PC replaces the QR code with the number of connected phones. The QR code works once and expires after five minutes or five wrong guesses.
+3. Select a streaming service, choose an episode when available and tap the TV button. The PC sends the command while the browser stays on the title. If HBO MAX asks for a profile, select it and tap the episode again.
+
+Use only on trusted home Wi-Fi. The PC serves the catalog to its local subnet over HTTP. The connection code and browser cookie travel over that network without encryption. Do not forward the port. Browser access lasts up to 30 days. The server stores only token hashes and expiration times in `~/.teleboom/browsers.json`. Choose **Disconnect this browser** on your phone or **Disconnect All** on the PC to revoke access. TV discovery and pairing are available only on the PC, at either address.
+
+The previous [a-Shell mini extension](extensions/ashell/) is archived separately. Its scripts and links are excluded from the active build.
+
+For supported US Disney+ and HBO MAX series, choose a season and episode in the TV controls. Teleboom looks up public episode listings on the provider’s site and caches the results for 15 minutes. The button shows the selected season and episode. It defaults to the first available episode of season 1. Your provider’s watch history is unavailable to Teleboom. **Play linked episode on TV** means the listing supplies a specific episode without a verified episode number. **Open app only** remains available if the TV ignores an episode link.
+
+## Test a browser’s connection to an LG TV
+
+In **Settings**, expand **Test TV Connection** and enter the TV’s private IPv4 address. The browser sends a webOS greeting to the secure (3001) and unencrypted (3000) WebSocket endpoints. It never sends a pairing key or starts playback. A **webOS replied** result confirms a greeting only. **Socket only** means the socket opened without a recognizable reply. Browsers can hide the cause of connection errors.
+
+To test on a phone while keeping the API on your computer, run these commands on a trusted home network.
+
+```sh
+npm run build
+npm run tv-test
+```
+
+Open the printed address in Chrome or Safari on the same network. If your computer has multiple network adapters, use `npm run tv-test -- <computer-ip>` to select one. The test server serves only the page and client assets on port 4174. Press **Ctrl+C** to stop it. Results on a local HTTP page can differ from a hosted HTTPS page because of browser and TV security policies.
 
 ## Watch Netflix on an LG TV
 
@@ -73,7 +110,7 @@ Teleboom tries verified mappings and TMDB’s Netflix link first. When needed, i
 
 If there’s no clear match, use **Options → Search Netflix**, paste the title link or numeric ID, then choose **Send & save**. A watch link may identify a single episode. Choose **Forget link** to restore automatic matching.
 
-**Pairing and privacy.** Teleboom uses SSDP discovery and a secure WebSocket on port 3001. It stores the TV address, certificate fingerprint and pairing key in `~/.teleboom/lg-tv.json` under the server user’s home directory. Anyone using Teleboom on that computer can send Netflix launch requests. **Forget TV** deletes the local pairing. Pair again if the TV’s address or certificate changes. Teleboom never asks for your Netflix password.
+**Pairing and privacy.** Teleboom uses SSDP discovery and a secure WebSocket on port 3001. It stores the TV address, certificate fingerprint and pairing key in `~/.teleboom/lg-tv.json` under the server user’s home directory. Anyone using Teleboom on that computer can send streaming app launch requests. **Forget TV** deletes the local pairing. Pair again if the TV’s address or certificate changes. Teleboom never asks for your streaming passwords.
 
 ## Test and build
 

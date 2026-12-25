@@ -10,7 +10,7 @@ import { api } from '../server/api.ts'
 import { createTmdb } from '../server/tmdb.ts'
 import { lgRouter, netflixId, parseNetflixLink } from '../server/lg.ts'
 import { findTelevisions, isLocalTv } from '../server/discovery.ts'
-import { webos, netflixPayload } from '../server/webos.ts'
+import { webos, netflixPayload, type AppRequest } from '../server/webos.ts'
 import { hasNetflix } from '../src/services.ts'
 
 const address = '192.168.1.240'
@@ -99,7 +99,10 @@ test('TMDB Netflix homepage is sufficient even without a Wikidata ID', async () 
   })
   const links = await client.titleLinks('tv', 4656)
   assert.equal(links.imdb, 'tt0185103')
-  assert.equal(await netflixId('tv', links, async () => assert.fail('unnecessary lookup')), '81788927')
+  assert.equal(
+    await netflixId('tv', links, async () => assert.fail('unnecessary lookup')),
+    '81788927',
+  )
   for (const homepage of [
     'https://www.netflix.com/watch/81788927',
     'https://netflix.com.example.com/title/81788927',
@@ -158,7 +161,10 @@ test('webOS waits for pairing permission, pins the TV and sends Netflix the exac
         socket: { getPeerCertificate: () => ({ fingerprint256: device.fingerprint }) },
       })
       socket.emit('open')
-      socket.emit('message', JSON.stringify({ type: 'response', payload: { pairingType: 'PROMPT' } }))
+      socket.emit(
+        'message',
+        JSON.stringify({ type: 'response', payload: { pairingType: 'PROMPT' } }),
+      )
       socket.emit(
         'message',
         JSON.stringify({ type: 'registered', payload: { 'client-key': device.clientKey } }),
@@ -189,14 +195,26 @@ test('webOS waits for pairing permission, pins the TV and sends Netflix the exac
   assert.equal(messages.length, 3)
 })
 
-test('pairing remains local, hides credentials and allows only requested Netflix launches', async (t) => {
+test('pairing stays local and launches only approved apps with server-resolved targets', async (t) => {
   for (const ip of ['127.0.0.1', 'example.org', '169.254.169.254', '8.8.8.8', '192.168.1.2:4000'])
     assert.equal(isLocalTv(ip), false)
   const dir = await mkdtemp(join(tmpdir(), 'teleboom-test-'))
-  const attempts: (string | undefined)[] = []
+  const attempts: (string | AppRequest | undefined)[] = []
   const router = lgRouter(async () => '80057281', {
     file: join(dir, 'lg.json'),
     discover: async () => [address],
+    links: async () => ({
+      prime: { url: 'https://www.amazon.com/dp/B0CN4HV16N', tvTarget: 'B0CN4HV16N' },
+      hbo: {
+        url: 'https://play.hbomax.com/video/watch/example',
+        episode: true,
+        tvTarget: 'linked',
+      },
+    }),
+    episodes: async () => ({
+      seasons: [1],
+      episodes: [{ number: 1, title: 'Pilot', tvTarget: 'verified' }],
+    }),
     command: async (target, id) => {
       if (typeof target !== 'string') {
         assert.deepEqual(target, device)
@@ -235,6 +253,30 @@ test('pairing remains local, hides credentials and allows only requested Netflix
   assert.equal((await post('launch', { netflixId: '80057281' })).status, 200)
   assert.equal((await post('launch', { appOnly: true })).status, 200)
   assert.deepEqual(attempts, ['80057281', undefined])
+  const body = {
+    type: 'tv',
+    id: 106379,
+    region: 'US',
+    target: 'untrusted',
+    url: 'https://example.org',
+  }
+  for (const service of ['__proto__', 'browser', 'constructor', 'amazon']) {
+    assert.equal((await post('launch', { ...body, service, appOnly: true })).status, 400)
+  }
+  assert.equal((await post('launch', { ...body, service: 'disney' })).status, 409)
+  assert.equal((await post('launch', { ...body, service: 'prime' })).status, 200)
+  assert.equal((await post('launch', { service: 'apple-tv', appOnly: true })).status, 200)
+  assert.deepEqual(attempts.slice(2), [{ app: 'prime', target: 'B0CN4HV16N' }, { app: 'apple-tv' }])
+  const request = { ...body, service: 'hbo', season: 1, episode: 1 }
+  assert.equal((await post('launch', { ...request, season: 0 })).status, 400)
+  assert.equal((await post('launch', { ...request, episode: 2 })).status, 409)
+  assert.equal((await post('launch', request)).status, 200)
+  assert.equal((await post('launch', { ...body, service: 'hbo' })).status, 409)
+  assert.equal((await post('launch', { ...body, service: 'hbo', linkedEpisode: true })).status, 200)
+  assert.deepEqual(attempts.slice(4), [
+    { app: 'hbo', target: 'verified' },
+    { app: 'hbo', target: 'linked' },
+  ])
   assert.equal((await post('forget', {})).status, 200)
   assert.deepEqual(await status(), { address: null })
 })

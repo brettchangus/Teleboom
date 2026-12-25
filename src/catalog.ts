@@ -72,6 +72,24 @@ export function freeFirst(items: Title[]) {
   // Preserve TMDB relevance within a tier, even after loading another page.
   return items.toSorted((a, b) => rank(a) - rank(b))
 }
+export function words(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+export function searchOrder(items: Title[], query: string) {
+  // Pin the most popular exact title, then show free options first.
+  const ranked = freeFirst(items)
+  const compact = (value: string) => words(value).replaceAll(' ', '')
+  const term = compact(query)
+  const [exact] = ranked
+    .filter((t) => term && compact(t.title) === term)
+    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+  return exact ? [exact, ...ranked.filter((t) => t !== exact)] : ranked
+}
 export function hasReleased(date: string | undefined, today: string) {
   return !!date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today && Number.isFinite(Date.parse(date))
 }
@@ -128,4 +146,23 @@ export function merge(previous: Title[], next: Title[]) {
 }
 export function sortOffers(offers: Offer[]) {
   return kinds.flatMap((k) => offers.filter((o) => o.kind === k))
+}
+
+export function offerGroups(offers: Offer[]) {
+  const rent = offers.filter((o) => o.kind === 'rent')
+  const buy = offers.filter((o) => o.kind === 'buy')
+  const both = rent.length > 0 && buy.length > 0
+  const missing = (from: Offer[], offer: Offer) => !from.some((o) => o.name === offer.name)
+  return kinds.flatMap((kind) => {
+    if (both && kind === 'buy') return []
+    if (both && kind === 'rent') {
+      const stores = [
+        ...rent.map((o) => ({ ...o, note: missing(buy, o) ? 'Rent only' : '' })),
+        ...buy.filter((o) => missing(rent, o)).map((o) => ({ ...o, note: 'Buy only' })),
+      ]
+      return [{ kind, label: 'Rent or buy', offers: stores }]
+    }
+    const matches = offers.filter((o) => o.kind === kind).map((o) => ({ ...o, note: '' }))
+    return matches.length ? [{ kind, label: labels[kind], offers: matches }] : []
+  })
 }
