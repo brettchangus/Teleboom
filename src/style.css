@@ -850,6 +850,42 @@ dialog p {
   font-size: 14px;
   color: var(--muted);
 }
+.cast button {
+  color: #d0cddf;
+  text-decoration: underline;
+  text-decoration-color: #ffffff40;
+  text-underline-offset: 3px;
+}
+.cast button:hover {
+  color: white;
+  text-decoration-color: currentColor;
+}
+.title-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.trailer {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  background: black;
+}
+.details .shelf {
+  --count: 4;
+  --gap: 14px;
+  border-top: 1px solid var(--stroke);
+  padding-top: 24px;
+  margin: 24px 0 0;
+}
+.details .shelf h2 {
+  font-size: 20px;
+}
+/* Similar titles are always the same type, and the tiles are narrow. */
+.details .shelf .meta span:last-child:not(:only-child) {
+  display: none;
+}
 .cast b {
   margin-right: 8px;
   color: #fff;

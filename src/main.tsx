@@ -56,7 +56,7 @@ const nav = {
 }
 // Shown only in the floating bar on phones and tablets.
 const tabIcons = { discover: <Compass />, movie: <Clapperboard />, tv: <Tv /> }
-type View = keyof typeof nav | 'search' | Genre | Award
+type View = keyof typeof nav | 'search' | 'person' | Genre | Award
 // A genre or award opened from Movies or TV Shows stays in that tab.
 type Navigate = (view: View, query?: string, tab?: Medium) => void
 const feature: Title = {
@@ -68,16 +68,19 @@ const feature: Title = {
   link: '',
   backdrop: '/art/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg',
 }
-function route() {
+type Route = { query: string; view: View; tab?: Medium; person?: string }
+function route(): Route {
   const params = new URLSearchParams(location.search)
   const query = params.get('q')?.trim().slice(0, 150) || ''
-  if (query) return { query, view: 'search' as View }
+  if (query) return { query, view: 'search' }
+  const person = params.get('person') ?? ''
+  if (/^[1-9]\d{0,9}$/.test(person)) return { query, view: 'person', person }
   const name = params.get('view') ?? ''
   const tab: Medium | undefined = name === 'movie' || name === 'tv' ? name : undefined
   const genre = params.get('genre') ?? ''
-  if (isGenre(genre)) return { query, view: genre as View, tab }
+  if (isGenre(genre)) return { query, view: genre, tab }
   const award = params.get('award') ?? ''
-  if (isAward(award)) return { query, view: award as View, tab }
+  if (isAward(award)) return { query, view: award, tab }
   return { query, view: (Object.hasOwn(nav, name) ? name : 'discover') as View, tab }
 }
 
@@ -300,12 +303,14 @@ function Browse({
   view,
   tab,
   query,
+  person,
   go,
   setMineOnly,
 }: {
   view: Exclude<View, 'discover' | 'settings'>
   tab?: Medium
   query: string
+  person?: string
   go: Navigate
   setMineOnly: (enabled: boolean) => void
 }) {
@@ -330,13 +335,16 @@ function Browse({
   const subscriptions = view === 'mine' || (!fixedCollection && mineOnly)
   const collection = subscriptions ? 'mine' : view === 'public' ? 'public' : 'all'
   const free = fixedCollection || mineOnly
+  const actor = useData<{ name: string }>(person ? 'person/' + person : null)
   const heading = isGenre(view)
     ? 'Popular ' + genreName(view, type) + (tab ? ' ' + nav[tab] : '')
     : view === 'search'
       ? 'Results for “' + query + '”'
       : isAward(view)
         ? awards[view]
-        : nav[view]
+        : view === 'person'
+          ? (actor.data?.name ?? '')
+          : nav[view]
   const sort = isGenre(view)
     ? rankGenre
     : query
@@ -353,15 +361,18 @@ function Browse({
   const filters = new URLSearchParams({ query, type, free: String(free), collection })
   if (isGenre(view)) filters.set('genre', view)
   if (isAward(view)) filters.set('award', view)
+  if (person) filters.set('person', person)
   if (view === 'trending') filters.set('trending', 'true')
   if (limits.minYear) filters.set('minYear', String(limits.minYear))
   if (limits.minRating) filters.set('minRating', String(limits.minRating))
+  if (limits.maxRuntime) filters.set('maxRuntime', String(limits.maxRuntime))
   if (limits.contentRatings?.length) filters.set('contentRatings', limits.contentRatings.join(','))
   const url = 'catalog?' + params + '&' + filters
   const showTypes = !tab && !isAward(view)
   const filterNote = [
     query && !free && hasOptions && 'Best match, then free',
     isAward(view) && 'Nominees, newest first',
+    view === 'person' && 'Best known first',
     sample && 'Sample catalog · US',
   ]
     .filter(Boolean)
@@ -429,7 +440,7 @@ function Browse({
 }
 
 function App({ config }: { config: Config }) {
-  const [{ view, query, tab }, setRoute] = useState(route)
+  const [{ view, query, tab, person }, setRoute] = useState<Route>(route)
   const focusAfterClear = useRef(false)
   useEffect(() => {
     if (!focusAfterClear.current) return
@@ -472,7 +483,7 @@ function App({ config }: { config: Config }) {
     }
     const pick = isGenre(next) ? 'genre=' + next : isAward(next) ? 'award=' + next : ''
     const path = term
-      ? '?q=' + encodeURIComponent(term)
+      ? (next === 'person' ? '?person=' : '?q=') + encodeURIComponent(term)
       : pick
         ? '?' + (within ? 'view=' + within + '&' : '') + pick
         : next === 'discover'
@@ -524,6 +535,10 @@ function App({ config }: { config: Config }) {
         saved,
         toggle,
         open,
+        openPerson: (id) => {
+          open(null)
+          go('person', String(id))
+        },
         region,
         sample: config.sample,
         localTV: config.localTV,
@@ -573,10 +588,11 @@ function App({ config }: { config: Config }) {
           <Home go={go} />
         ) : (
           <Browse
-            key={tab ?? view + query}
+            key={tab ?? view + query + (person ?? '')}
             view={view}
             tab={tab}
             query={query}
+            person={person}
             go={go}
             setMineOnly={setMineOnly}
           />
@@ -599,7 +615,7 @@ function App({ config }: { config: Config }) {
           {config.sample ? 'Sample catalog' : 'About Teleboom'}
         </button>
       </footer>
-      {selected && <TitleDialog item={selected} close={() => open(null)} />}
+      {selected && <TitleDialog key={key(selected)} item={selected} close={() => open(null)} />}
       {about && (
         <Modal label="About Teleboom" close={() => showAbout(false)}>
           <div className="settings">

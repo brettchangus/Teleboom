@@ -305,12 +305,12 @@ test('live search uses TMDB, excludes people, caches requests and merges credits
       return Response.json({ results: { US: { link, flatrate: [subscription] } } })
     if (u.pathname === '/3/tv/1/watch/providers') return Response.json(listing)
     assert.equal(u.pathname, '/3/tv/1')
-    assert.equal(u.searchParams.get('append_to_response'), 'credits,content_ratings')
+    assert.equal(u.searchParams.get('append_to_response'), 'credits,videos,content_ratings')
     return Response.json({
       id: 1,
       name: 'Night Show',
       genres: [{ name: 'Mystery' }],
-      credits: { cast: [{ name: 'Test Actor' }] },
+      credits: { cast: [{ id: 7, name: 'Test Actor' }] },
       number_of_seasons: 2,
     })
   })
@@ -319,7 +319,7 @@ test('live search uses TMDB, excludes people, caches requests and merges credits
   assert.equal(results.more, true)
   assert.deepEqual((await client.catalog({ ...query, free: true })).items.map(key), ['tv/1'])
   const show = await client.details('tv', 1, 'US', optional)
-  assert.deepEqual(show.cast, ['Test Actor'])
+  assert.deepEqual(show.cast, [{ id: 7, name: 'Test Actor' }])
   assert.equal(show.seasons, 2)
   assert.equal(show.offers.length, 5)
   assert.equal(calls.length, 4)

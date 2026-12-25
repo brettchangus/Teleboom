@@ -1,20 +1,31 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Check, SlidersHorizontal, Star, X } from 'lucide-react'
-import { contentGroups, ratings, releaseYears, type Limits, type Medium } from './catalog.ts'
+import {
+  contentGroups,
+  duration,
+  ratings,
+  releaseYears,
+  runtimes,
+  type Limits,
+  type Medium,
+} from './catalog.ts'
 
 // A 10 is already the top score.
 const minimum = (value: number) => (value === 10 ? '10' : value + '+')
+const longest = (minutes: number) => 'Up to ' + duration(minutes)
 
 function Options({
   label,
   values,
   selected,
   select,
+  format = minimum,
 }: {
   label: string
   values: number[]
   selected?: number
   select: (value?: number) => void
+  format?: (value: number) => string
 }) {
   return (
     <div className="limit-row" role="group" aria-label={label}>
@@ -22,7 +33,7 @@ function Options({
       <div>
         {[...values, undefined].map((value) => (
           <button key={value ?? 'all'} aria-pressed={value === selected} onClick={() => select(value)}>
-            {value ? minimum(value) : 'All'}
+            {value ? format(value) : 'All'}
           </button>
         ))}
       </div>
@@ -45,10 +56,10 @@ export function TitleFilters({
 }) {
   const [expanded, setExpanded] = useState(false)
   const id = useId()
-  const { minYear, minRating, contentRatings = [] } = limits
+  const { minYear, minRating, maxRuntime, contentRatings = [] } = limits
   const groups = contentGroups.filter((group) => !medium || group[medium].length)
   const selected = groups.filter((group) => contentRatings.includes(group.id))
-  const count = Number(!!minYear) + Number(!!minRating) + selected.length
+  const count = Number(!!minYear) + Number(!!minRating) + Number(!!maxRuntime) + selected.length
   function toggleGroup(id: string) {
     const next = contentRatings.includes(id)
       ? contentRatings.filter((value) => value !== id)
@@ -57,6 +68,7 @@ export function TitleFilters({
   }
   const year = (minYear?: number) => change({ ...limits, minYear })
   const rating = (minRating?: number) => change({ ...limits, minRating })
+  const runtime = (maxRuntime?: number) => change({ ...limits, maxRuntime })
   return (
     <div className="filters">
       <div className="filter-bar">
@@ -84,6 +96,11 @@ export function TitleFilters({
                 <Star size={13} fill="currentColor" /> {minimum(minRating)} <X size={14} />
               </button>
             )}
+            {maxRuntime && (
+              <button onClick={() => runtime()} aria-label="Clear movie length filter">
+                {longest(maxRuntime)} <X size={14} />
+              </button>
+            )}
             {selected.map(({ id, label }) => (
               <button key={id} onClick={() => toggleGroup(id)} aria-label={'Remove ' + label}>
                 {label} <X size={14} />
@@ -96,6 +113,15 @@ export function TitleFilters({
       <div id={id} className="limit-panel" hidden={!expanded}>
         <Options label="Release Date" values={releaseYears} selected={minYear} select={year} />
         <Options label="User Rating" values={ratings} selected={minRating} select={rating} />
+        {medium !== 'tv' && (
+          <Options
+            label="Movie Length"
+            values={runtimes}
+            selected={maxRuntime}
+            select={runtime}
+            format={longest}
+          />
+        )}
         <div className="limit-row" role="group" aria-label="Content Rating">
           <span>Content Rating</span>
           <div>

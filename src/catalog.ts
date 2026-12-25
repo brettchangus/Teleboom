@@ -37,11 +37,18 @@ export interface Title {
   unavailable?: boolean
   theatreOnly?: boolean
   award?: { year: number; won?: number }
+  runtime?: number
+}
+// The sample catalog has names only.
+export interface Person {
+  id?: number
+  name: string
 }
 export interface Details extends Title {
   genres: string[]
-  cast: string[]
-  runtime?: number
+  cast: Person[]
+  // A YouTube video ID.
+  trailer?: string
   episodes?: number
   seasons?: number
 }
@@ -97,6 +104,11 @@ export function hasReleased(date: string | undefined, today: string) {
 
 export const releaseYears = [2026, 2025, 2024, 2020, 2010, 2000]
 export const ratings = [10, 9, 8, 7, 6]
+export const runtimes = [90, 120, 150]
+export function duration(minutes: number) {
+  const hours = Math.floor(minutes / 60)
+  return [hours && hours + 'h', minutes % 60 && (minutes % 60) + 'm'].filter(Boolean).join(' ')
+}
 export const contentGroups = [
   { id: 'kids', label: 'TV-Y / TV-Y7', movie: [], tv: ['TV-Y', 'TV-Y7', 'TV-Y7-FV'] },
   { id: 'g', label: 'G / TV-G', movie: ['G'], tv: ['TV-G'] },
@@ -113,11 +125,16 @@ export interface Limits {
   minYear?: number
   minRating?: number
   contentRatings?: string[]
+  // Minutes. Applies to movies only, since a show has no single length.
+  maxRuntime?: number
 }
 
 export function matchesLimits(
-  item: Pick<Title, 'type' | 'releaseDate' | 'latestSeasonDate' | 'rating' | 'contentRating'>,
-  { minYear, minRating, contentRatings }: Limits,
+  item: Pick<
+    Title,
+    'type' | 'releaseDate' | 'latestSeasonDate' | 'rating' | 'contentRating' | 'runtime'
+  >,
+  { minYear, minRating, contentRatings, maxRuntime }: Limits,
   today: string,
 ) {
   if (minRating && (item.rating ?? 0) < minRating) return false
@@ -126,6 +143,8 @@ export function matchesLimits(
     !certificationsFor(item.type, contentRatings).includes(item.contentRating ?? '')
   )
     return false
+  // TMDB uses 0 for an unknown length.
+  if (maxRuntime && item.type === 'movie' && !(item.runtime && item.runtime <= maxRuntime)) return false
   if (!minYear) return true
   const recent = (date?: string) => hasReleased(date, today) && Number(date?.slice(0, 4)) >= minYear
   return recent(item.releaseDate) || (item.type === 'tv' && recent(item.latestSeasonDate))

@@ -40,7 +40,7 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 - **Discover**, **Movies** and **TV Shows** offer popular titles by genre. Select a genre again in Movies or TV Shows to clear it. Ranking considers popularity, rating and vote count.
 - **Halloween** appears with the genres in October, and **Christmas** from November 15 through January 1.
 - **Oscars** and **Emmys** list nominees, newest first, and label the winners. Movies has Oscars and TV Shows has Emmys. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).
-- **Filters** set a minimum release year and viewer rating. Returning series also qualify by the premiere date of their latest season. You can select multiple US content rating groups, such as PG-13 / TV-14 and R / TV-MA.
+- **Filters** set a minimum release year and viewer rating, and a maximum movie length. Movie length doesn’t affect TV shows. Returning series also qualify by the premiere date of their latest season. You can select multiple US content rating groups, such as PG-13 / TV-14 and R / TV-MA.
 - **Watchlist** saves titles in this browser. The watchlist, preferences and saved Netflix links are local to the browser and site address.
 
 <p align="center">
@@ -57,7 +57,7 @@ In **Settings**, select Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or A
 | **My Subscriptions** | Titles included with your selected plans. This switch starts on for browsing, search and your watchlist. Turn it off to see everything. Separate add-on channels, store rentals and purchases do not qualify. |
 | **Free Services** | Free and ad-supported offers. Some services, such as Kanopy, may require a library card or account. |
 
-Open a title for its cast, synopsis and viewing options. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
+Open a title for its trailer, cast, synopsis and viewing options. **More like this** lists similar titles, with the ones on your subscriptions first. Select a cast member to see their other movies and shows. Trailers play from YouTube. Trailers and cast pages need live search. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
 
 ![Subscription switches, LG TV pairing and watch region in Settings](docs/settings.jpg)
 

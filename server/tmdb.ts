@@ -50,12 +50,16 @@ type NowPlaying = { dates: { minimum: string; maximum: string } }
 type MovieRelease = { type: number; release_date: string; certification?: string }
 type ReleaseDates = { results: { iso_3166_1: string; release_dates: MovieRelease[] }[] }
 type ContentRatings = { results: { iso_3166_1: string; rating: string }[] }
+type Video = { key: string; site: string; type: string; official?: boolean; published_at?: string }
+type Credit = Listing & { character?: string; episode_count?: number }
+type PersonCredits = { name: string; combined_credits: { cast: Credit[] } }
 type Full = Listing & {
   release_dates?: ReleaseDates
   content_ratings?: ContentRatings
   seasons?: { season_number: number; air_date: string | null }[]
   genres: { name: string }[]
-  credits?: { cast: { name: string }[] }
+  credits?: { cast: { id: number; name: string }[] }
+  videos?: { results: Video[] }
   runtime?: number
   number_of_episodes?: number
   number_of_seasons?: number
@@ -65,6 +69,7 @@ export interface Query extends Limits {
   trending?: boolean
   genre?: Genre
   award?: Award
+  person?: number
   type: Filter
   region: string
   page: number
@@ -128,6 +133,33 @@ export function usTvRating(data?: ContentRatings) {
     .find((r) => r.iso_3166_1 === 'US' && r.rating?.trim())
     ?.rating.trim()
     .toUpperCase()
+}
+
+// Prefer official trailers, then the oldest. That is the original trailer for a
+// movie and the first season's for a show, which avoids spoilers.
+export function pickTrailer(videos: Video[] = []) {
+  const score = (v: Video) => (v.type === 'Trailer' ? 2 : 0) + (v.official ? 1 : 0)
+  return videos
+    .filter((v) => v.site === 'YouTube' && ['Trailer', 'Teaser'].includes(v.type) && /^[\w-]+$/.test(v.key))
+    .sort(
+      (a, b) => score(b) - score(a) || (a.published_at ?? '').localeCompare(b.published_at ?? ''),
+    )[0]?.key
+}
+
+// Best known titles first. Skip appearances as themselves, such as talk shows,
+// and put brief guest roles after everything else.
+export function knownFor(credits: Credit[], type: Filter) {
+  const found = new Map<string, { path: string; votes: number; episodes: number; medium: Medium }>()
+  for (const credit of credits) {
+    const medium = credit.media_type
+    if ((medium !== 'movie' && medium !== 'tv') || (type !== 'all' && type !== medium)) continue
+    if (credit.adult || /^(self|himself|herself|themselves)\b/i.test(credit.character ?? '')) continue
+    const path = key({ type: medium, id: credit.id })
+    const episodes = (found.get(path)?.episodes ?? 0) + (credit.episode_count ?? 0)
+    found.set(path, { path, votes: credit.vote_count ?? 0, episodes, medium })
+  }
+  const guest = (c: { medium: Medium; episodes: number }) => Number(c.medium === 'tv' && c.episodes < 3)
+  return [...found.values()].sort((a, b) => guest(a) - guest(b) || b.votes - a.votes)
 }
 
 function releaseDate(item: Listing, type: Medium) {
@@ -321,7 +353,8 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     const path = key({ type, id })
     const [item, data] = await Promise.all([
       get<Full>(path, {
-        append_to_response: type === 'movie' ? 'credits,release_dates' : 'credits,content_ratings',
+        append_to_response: 
+          'credits,videos,' + (type === 'movie' ? 'release_dates' : 'content_ratings'),
       }),
       availability(path),
     ])
@@ -330,7 +363,8 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       contentRating:
         type === 'movie' ? usMovieRating(item.release_dates) : usTvRating(item.content_ratings),
       genres: item.genres.map((g) => g.name),
-      cast: item.credits?.cast.slice(0, 5).map((c) => c.name) ?? [],
+      cast: item.credits?.cast.slice(0, 5).map(({ id, name }) => ({ id, name })) ?? [],
+      trailer: pickTrailer(item.videos?.results),
       runtime: item.runtime,
       episodes: item.number_of_episodes,
       seasons: item.number_of_seasons,
@@ -338,17 +372,37 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
         type === 'tv' ? latestSeasonDate(item, new Date().toISOString().slice(0, 10)) : undefined,
     }
   }
-  // Awards aren't a TMDB filter, so look up each nominee in the saved order.
-  async function awardTitles(award: Award, options: Query): Promise<Results> {
-    const { region, page, free, prefs, collection, minYear, minRating, contentRatings } = options
-    const limits = { minYear, minRating, contentRatings }
-    const list = nominees(award, minYear, options.type)
-    // Filters can rule out most nominees, so check more of them at a time.
-    const size = free || minRating || contentRatings?.length ? 60 : 20
+  function person(id: number) {
+    return get<PersonCredits>('person/' + id, { append_to_response: 'combined_credits' })
+  }
+  async function personName(id: number) {
+    return { name: (await person(id)).name }
+  }
+  async function similar(type: Medium, id: number, region: string, prefs: Preferences) {
+    const data = await get<Page>(key({ type, id }) + '/recommendations')
+    const items = await Promise.all(
+      titles(data, type)
+        .slice(0, 12)
+        .map(async ({ item, type }) =>
+          withAvailability(item, type, region, await availability(key({ type, id: item.id })), prefs),
+        ),
+    )
+    return freeFirst(items)
+  }
+  // Awards and a person's credits aren't TMDB filters, so look up each listed
+  // title in order.
+  async function listed(
+    list: { path: string; award?: Title['award'] }[],
+    options: Query,
+  ): Promise<Results> {
+    const { region, page, free, prefs, collection, minYear, minRating, contentRatings, maxRuntime } =
+      options
+    const limits = { minYear, minRating, contentRatings, maxRuntime }
+    // Filters can rule out most titles, so check more of them at a time.
+    const size = free || minRating || maxRuntime || contentRatings?.length ? 60 : 20
     const today = new Date().toISOString().slice(0, 10)
     const items = await Promise.all(
-      list.slice((page - 1) * size, page * size).map(async (nominee): Promise<Title | undefined> => {
-        const [path] = nominee
+      list.slice((page - 1) * size, page * size).map(async ({ path, award }): Promise<Title | undefined> => {
         const type: Medium = path.startsWith('tv/') ? 'tv' : 'movie'
         const item = await get<Full & { 'watch/providers'?: Regional }>(path, {
           append_to_response:
@@ -364,13 +418,14 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
         const contentRating =
           type === 'movie' ? usMovieRating(item.release_dates) : usTvRating(item.content_ratings)
         const seasonDate = type === 'tv' ? latestSeasonDate(item, today) : undefined
-        if (!matchesLimits({ ...title, contentRating, latestSeasonDate: seasonDate }, limits, today))
-          return
+        const { runtime } = item
+        const facts = { ...title, contentRating, runtime, latestSeasonDate: seasonDate }
+        if (!matchesLimits(facts, limits, today)) return
         if (free && !matchesCollection(title, collection)) return
         const bySeason = minYear && !matchesLimits(title, { minYear }, today)
         return {
           ...(await withAvailability(item, type, region, data, prefs)),
-          award: awardFor(nominee),
+          award,
           contentRating,
           latestSeasonDate: bySeason ? seasonDate : undefined,
         }
@@ -379,7 +434,13 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     return { items: items.filter((t) => !!t), more: page * size < list.length }
   }
   async function catalog(options: Query): Promise<Results> {
-    return options.award ? awardTitles(options.award, options) : browse(options)
+    const { award, person: id, minYear, type } = options
+    if (award) {
+      const list = nominees(award, minYear, type)
+      return listed(list.map((nominee) => ({ path: nominee[0], award: awardFor(nominee) })), options)
+    }
+    if (id) return listed(knownFor((await person(id)).combined_credits.cast, type), options)
+    return browse(options)
   }
   async function browse({
     genre,
@@ -393,6 +454,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     minYear,
     minRating,
     contentRatings = [],
+    maxRuntime,
     trending,
   }: Query): Promise<Results> {
     const byRating = contentRatings.length > 0
@@ -400,7 +462,8 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       movie: certificationsFor('movie', contentRatings),
       tv: certificationsFor('tv', contentRatings),
     }
-    const discover = !query && (free || !!genre || (!trending && !!(minYear || minRating || byRating)))
+    const limited = !!(minYear || minRating || byRating || maxRuntime)
+    const discover = !query && (free || !!genre || (!trending && limited))
     const today = new Date().toISOString().slice(0, 10)
     const types: Filter[] = discover && type === 'all' ? ['movie', 'tv'] : [type]
     // Separate discover calls express an OR between selected subscriptions and
@@ -428,6 +491,10 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
                       ? { certification_country: 'US', certification: codes[medium].join('|') }
                       : {}),
                     ...(minRating ? { 'vote_average.gte': String(minRating) } : {}),
+                    // An unknown length is 0.
+                    ...(maxRuntime && medium === 'movie'
+                      ? { 'with_runtime.gte': '1', 'with_runtime.lte': String(maxRuntime) }
+                      : {}),
                     ...(minYear && medium === 'movie'
                       ? {
                           'primary_release_date.gte': minYear + '-01-01',
@@ -485,6 +552,11 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
                 : usTvRating(await get<ContentRatings>(path + '/content_ratings'))
             if (!contentRating || !codes[type].includes(contentRating)) return
           }
+          // Search and trending can't filter by length either.
+          if (maxRuntime && !discover && type === 'movie') {
+            const { runtime } = await get<Pick<Full, 'runtime'>>(path)
+            if (!matchesLimits({ type, runtime }, { maxRuntime }, today)) return
+          }
           const release = { type, releaseDate: releaseDate(item, type) }
           let seasonDate: string | undefined
           if (minYear && !matchesLimits(release, { minYear }, today)) {
@@ -527,5 +599,5 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       imdb: data.external_ids?.imdb_id,
     }
   }
-  return { catalog, details, regions, suggestions, titleLinks }
+  return { catalog, details, personName, regions, similar, suggestions, titleLinks }
 }

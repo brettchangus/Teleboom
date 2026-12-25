@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
   Bookmark,
@@ -9,9 +9,19 @@ import {
   LoaderCircle,
   Play,
   Star,
+  Video,
   X,
 } from 'lucide-react'
-import { key, labels, offerGroups, posterTag, type Title, type Details, type Limits } from './catalog.ts'
+import {
+  duration,
+  key,
+  labels,
+  offerGroups,
+  posterTag,
+  type Title,
+  type Details,
+  type Limits,
+} from './catalog.ts'
 import { useData } from './data.ts'
 import { serviceCount, subscription, watchProvider, type Preferences, type WatchLinks } from './services.ts'
 import { WatchOnTv } from './LgTv.tsx'
@@ -27,6 +37,7 @@ type Library = {
   saved: Title[]
   toggle: (item: Title) => void
   open: (item: Title) => void
+  openPerson: (id: number) => void
 }
 export const LibraryContext = createContext<Library>(null!)
 
@@ -151,7 +162,15 @@ export function Card({ item, limits }: { item: Title; limits?: Limits }) {
   )
 }
 
-export function Shelf({ heading, items, all }: { heading: ReactNode; items: Title[]; all: () => void }) {
+export function Shelf({
+  heading,
+  items,
+  all,
+}: {
+  heading: ReactNode
+  items: Title[]
+  all?: () => void
+}) {
   const list = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ start: true, end: false })
   useEffect(() => {
@@ -177,9 +196,11 @@ export function Shelf({ heading, items, all }: { heading: ReactNode; items: Titl
     <section className="shelf">
       <div className="row">
         <h2>{heading}</h2>
-        <button className="see" onClick={all}>
-          View all
-        </button>
+        {all && (
+          <button className="see" onClick={all}>
+            View all
+          </button>
+        )}
         {!(edges.start && edges.end) && (
           <div className="arrows">
             <button disabled={edges.start} aria-label="Previous titles" onClick={() => move(-1)}>
@@ -238,8 +259,22 @@ export function Modal({
   )
 }
 
+function Similar({ item }: { item: Title }) {
+  const { params } = useContext(LibraryContext)
+  const { data, error, retry } = useData<Title[]>('similar/' + key(item) + '?' + params)
+  if (error) return <Failure error={error} retry={retry} />
+  if (!data) return <Loading />
+  return data.length ? <Shelf heading="More like this" items={data} /> : null
+}
+
+// The dialog may be scrolled down when the trailer opens above its details.
+function showTrailer(el: HTMLElement | null) {
+  el?.scrollIntoView({ block: 'nearest' })
+}
+
 export function TitleDialog({ item, close }: { item: Title; close: () => void }) {
-  const { region, sample, params, localTV } = useContext(LibraryContext)
+  const { region, sample, params, localTV, openPerson } = useContext(LibraryContext)
+  const [playing, play] = useState(false)
   const { data, error, retry } = useData<Details>('title/' + key(item) + '?' + params)
   const available = data?.offers.some(watchProvider)
   const {
@@ -252,15 +287,36 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
   const runtime = data?.runtime
   return (
     <Modal label={item.title} close={close}>
-      {title.backdrop && (
-        <div className="backdrop">
-          <img alt="" src={title.backdrop} />
-        </div>
+      {playing && data?.trailer ? (
+        <iframe
+          ref={showTrailer}
+          className="trailer"
+          title={title.title + ' trailer'}
+          src={'https://www.youtube-nocookie.com/embed/' + data.trailer + '?autoplay=1&playsinline=1'}
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+          // YouTube refuses to play without a referrer.
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      ) : (
+        title.backdrop && (
+          <div className="backdrop">
+            <img alt="" src={title.backdrop} />
+          </div>
+        )
       )}
       <div className="details">
         <div className="row">
           <h2>{title.title}</h2>
-          <Save item={title} />
+          <div className="title-actions">
+            {data?.trailer && (
+              <button className="outline save" aria-pressed={playing} onClick={() => play(!playing)}>
+                {playing ? <X size={18} /> : <Video size={18} />}
+                {playing ? 'Close trailer' : 'Trailer'}
+              </button>
+            )}
+            <Save item={title} />
+          </div>
         </div>
         <div className="facts">
           <Meta item={title} />
@@ -270,11 +326,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
             </strong>
           )}
           {!!runtime && (
-            <span>
-              {Math.floor(runtime / 60) || ''}
-              {runtime >= 60 ? 'h ' : ''}
-              {runtime % 60}m
-            </span>
+            <span>{duration(runtime)}</span>
           )}
           {!!data?.seasons && (
             <span>
@@ -287,7 +339,19 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
         <p>{title.overview || 'No synopsis available.'}</p>
         {!!data?.cast.length && (
           <p className="cast">
-            <b>Cast</b> {data.cast.join(', ')}
+            <b>Cast</b>
+            {data.cast.map(({ id, name }, i) => (
+              <Fragment key={id ?? name}>
+                {i > 0 && ', '}
+                {id ? (
+                  <button title={'See more with ' + name} onClick={() => openPerson(id)}>
+                    {name}
+                  </button>
+                ) : (
+                  name
+                )}
+              </Fragment>
+            ))}
           </p>
         )}
         {error ? (
@@ -390,6 +454,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                 </div>
               </div>
             ))}
+            <Similar item={item} />
           </>
         )}
       </div>

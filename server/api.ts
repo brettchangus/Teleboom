@@ -9,6 +9,7 @@ import {
   releaseYears,
   searchOrder,
   ratings,
+  runtimes,
   type Details,
   type Medium,
 } from '../src/catalog.ts'
@@ -33,7 +34,10 @@ import { createEpisodeLookup, seriesId } from './episodes.ts'
 import type { BrowserAccess } from './browserAccess.ts'
 import examples from './sample.json' with { type: 'json' }
 
-const sample = examples as Details[]
+const sample: Details[] = (examples as (Omit<Details, 'cast'> & { cast: string[] })[]).map((t) => ({
+  ...t,
+  cast: t.cast.map((name) => ({ name })),
+}))
 // Verified against the Netflix listings for these series. The external
 // catalogs can omit shows where only selected seasons are licensed.
 const verifiedNetflix: Record<string, string> = {
@@ -94,6 +98,16 @@ function sampleCatalog({
         ? freeFirst(matches)
         : matches
   return { items: items.slice((page - 1) * 20, page * 20), more: page * 20 < items.length }
+}
+
+function sampleSimilar(type: Medium, id: number, prefs: Query['prefs']) {
+  const source = sample.find((t) => t.type === type && t.id === id)
+  const shared = (t: Details) => t.genres.filter((genre) => source?.genres.includes(genre)).length
+  const items = sample
+    .filter((t) => t !== source && t.type === type && shared(t))
+    .sort((a, b) => shared(b) - shared(a))
+    .slice(0, 12)
+  return freeFirst(items.map((t) => ({ ...t, offers: offersFor(t.offers, prefs) })))
 }
 
 export function api(
@@ -214,6 +228,8 @@ export function api(
     const award = req.query.award
     const minYear = req.query.minYear === undefined ? undefined : Number(req.query.minYear)
     const minRating = req.query.minRating === undefined ? undefined : Number(req.query.minRating)
+    const maxRuntime = req.query.maxRuntime === undefined ? undefined : Number(req.query.maxRuntime)
+    const person = req.query.person
     const contentRatings = req.query.contentRatings
       ? String(req.query.contentRatings).split(',')
       : []
@@ -222,9 +238,16 @@ export function api(
     if (award !== undefined && (typeof award !== 'string' || !isAward(award) || query || genre))
       throw new ApiError(400, 'Invalid award filter.')
     if (
+      person !== undefined &&
+      (typeof person !== 'string' || !/^[1-9]\d{0,9}$/.test(person) || query || genre || award)
+    )
+      throw new ApiError(400, 'Invalid person.')
+    if (person && !live) throw new ApiError(404, 'The sample catalog has no actor pages.')
+    if (
       (type !== 'movie' && type !== 'tv' && type !== 'all') ||
       (minYear !== undefined && !releaseYears.includes(minYear)) ||
       (minRating !== undefined && !ratings.includes(minRating)) ||
+      (maxRuntime !== undefined && !runtimes.includes(maxRuntime)) ||
       contentRatings.some((id) => !contentGroups.some((group) => group.id === id)) ||
       query.length > 150 ||
       !Number.isInteger(page) ||
@@ -239,8 +262,10 @@ export function api(
       minYear,
       minRating,
       contentRatings,
+      maxRuntime,
       genre,
       award,
+      person: person ? Number(person) : undefined,
       query,
       page,
       region: res.locals.region,
@@ -265,6 +290,23 @@ export function api(
       throw new ApiError(400, 'Invalid title.')
     res.json(
       await links(type as Medium, Number(id), res.locals.region, res.locals.prefs.includeFree),
+    )
+  })
+  router.get('/person/:id', async (req, res) => {
+    const { id } = req.params
+    if (!/^[1-9]\d{0,9}$/.test(id)) throw new ApiError(400, 'Invalid person.')
+    if (!live) throw new ApiError(404, 'The sample catalog has no actor pages.')
+    res.json(await live.personName(Number(id)))
+  })
+  router.get('/similar/:type/:id', async (req, res) => {
+    const { type, id } = req.params
+    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
+      throw new ApiError(400, 'Invalid title.')
+    const { region, prefs } = res.locals
+    res.json(
+      live
+        ? await live.similar(type as Medium, Number(id), region, prefs)
+        : sampleSimilar(type as Medium, Number(id), prefs),
     )
   })
   router.get('/title/:type/:id', async (req, res) => {
