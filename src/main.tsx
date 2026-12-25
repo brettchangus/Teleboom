@@ -4,6 +4,8 @@ import {
   Bookmark,
   ChevronDown,
   CirclePlay,
+  Clapperboard,
+  Compass,
   Info,
   SearchX,
   Settings as Gear,
@@ -52,6 +54,8 @@ const nav = {
   mine: 'My Subscriptions',
   public: 'Free services',
 }
+// Shown only in the floating bar on phones and tablets.
+const tabIcons = { discover: <Compass />, movie: <Clapperboard />, tv: <Tv /> }
 type View = keyof typeof nav | 'search' | Genre | Award
 // A genre or award opened from Movies or TV Shows stays in that tab.
 type Navigate = (view: View, query?: string, tab?: Medium) => void
@@ -500,7 +504,7 @@ function App({ config }: { config: Config }) {
     )
   }
   const currentTab = tab ?? (isGenre(view) || isAward(view) ? 'discover' : view)
-  function navButton(v: keyof typeof nav) {
+  function navButton(v: keyof typeof tabIcons | 'saved') {
     return (
       <button
         key={v}
@@ -509,7 +513,7 @@ function App({ config }: { config: Config }) {
         onClick={() => go(v)}
         aria-label={nav[v]}
       >
-        {v === 'saved' && <Bookmark size={18} />}
+        {v === 'saved' ? <Bookmark size={18} /> : tabIcons[v]}
         <span>{nav[v]}</span>
       </button>
     )
