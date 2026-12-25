@@ -5,6 +5,7 @@ import express from 'express'
 import { api } from '../server/api.ts'
 import { nominees } from '../server/awards.ts'
 import { createTmdb, type Query } from '../server/tmdb.ts'
+import { pills } from '../src/genres.ts'
 import { defaults, preferences } from '../src/services.ts'
 import { key, type Results } from '../src/catalog.ts'
 
@@ -72,6 +73,10 @@ test('award pages keep the saved order, mark winners and skip removed titles', a
   assert.equal(key(second.items[0]), list[20][0])
   const last = await catalog({ ...query, page: Math.ceil(list.length / 20) })
   assert.equal(last.more, false)
+  // The Movies and TV Shows tabs each list only their own type.
+  const films = await client().catalog({ ...query, award: 'emmys', type: 'movie' })
+  const paths = nominees('emmys').flatMap(([path]) => (path.startsWith('movie/') ? [path] : []))
+  assert.deepEqual(films.items.map(key), paths.slice(0, 20))
 })
 
 test('award filters check more nominees and keep only matching titles', async () => {
@@ -98,6 +103,49 @@ test('award filters check more nominees and keep only matching titles', async ()
     recent.items.map((t) => [key(t), t.latestSeasonDate]),
     [[show, '2024-05-01']],
   )
+})
+
+test('Movies and TV Shows offer their own genres and award', () => {
+  const labels = (tab?: 'movie' | 'tv') => pills(tab).map((p) => p.label)
+  assert.deepEqual(labels().slice(-2), ['Oscars', 'Emmys'])
+  assert.ok(labels('movie').includes('Fantasy') && labels('movie').includes('Oscars'))
+  assert.ok(!labels('movie').includes('Emmys'))
+  assert.ok(labels('tv').includes('Sci-Fi & Fantasy') && labels('tv').includes('Emmys'))
+  assert.ok(!labels('tv').includes('Fantasy') && !labels('tv').includes('Oscars'))
+})
+
+test('holidays are offered only in season', () => {
+  for (const [name, dates] of Object.entries({
+    '': ['01-02', '07-15', '09-30', '11-01', '11-14'],
+    halloween: ['10-01', '10-31'],
+    christmas: ['11-15', '12-25', '12-31', '01-01'],
+  }))
+    for (const date of dates)
+      for (const tab of [undefined, 'movie', 'tv'] as const) {
+        const names = pills(tab, new Date('2026-' + date + 'T12:00')).map((p) => p.name)
+        const holidays = names.filter((n) => n === 'halloween' || n === 'christmas')
+        assert.deepEqual(holidays, name ? [name] : [], date)
+        if (name) assert.equal(names[0], name)
+      }
+  assert.ok(!pills().some((p) => p.name === 'halloween' || p.name === 'christmas'))
+})
+
+test('holiday titles are found by keyword instead of genre', async () => {
+  for (const [genre, keyword] of [
+    ['halloween', '3335'],
+    ['christmas', '207317'],
+  ] as const) {
+    const calls: URLSearchParams[] = []
+    const { catalog } = createTmdb('test', undefined, async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname.includes('/discover/')) calls.push(url.searchParams)
+      return Response.json({ results: [], total_pages: 1 })
+    })
+    await catalog({ ...query, award: undefined, genre })
+    assert.equal(calls.length, 2)
+    for (const call of calls)
+      assert.deepEqual([call.get('with_keywords'), call.get('with_genres')], [keyword, null])
+  }
 })
 
 test('an outage is reported instead of silently dropping nominees', async () => {

@@ -12,7 +12,7 @@ import {
   type Details,
   type Medium,
 } from '../src/catalog.ts'
-import { genreName, isAward, isGenre } from '../src/genres.ts'
+import { isAward, isGenre, tmdbGenre } from '../src/genres.ts'
 import { awardFor, nominees } from './awards.ts'
 import { ApiError, createTmdb, rankSuggestions, suggestionLimit, type Query } from './tmdb.ts'
 import {
@@ -82,7 +82,7 @@ function sampleCatalog({
     .filter(
       (t) =>
         !genre ||
-        (hasReleased(t.releaseDate, today) && t.genres.includes(genreName(genre, t.type))),
+        (hasReleased(t.releaseDate, today) && t.genres.includes(tmdbGenre(genre, t.type))),
     )
     .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     .filter((t) => !free || matchesCollection(t, collection))

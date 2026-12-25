@@ -15,7 +15,7 @@ import {
   type Details,
   type Results,
 } from '../src/catalog.ts'
-import { genres, type Award, type Genre } from '../src/genres.ts'
+import { genres, isHoliday, type Award, type Genre } from '../src/genres.ts'
 import { awardFor, nominees } from './awards.ts'
 
 import {
@@ -342,7 +342,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
   async function awardTitles(award: Award, options: Query): Promise<Results> {
     const { region, page, free, prefs, collection, minYear, minRating, contentRatings } = options
     const limits = { minYear, minRating, contentRatings }
-    const list = nominees(award, minYear)
+    const list = nominees(award, minYear, options.type)
     // Filters can rule out most nominees, so check more of them at a time.
     const size = free || minRating || contentRatings?.length ? 60 : 20
     const today = new Date().toISOString().slice(0, 10)
@@ -439,7 +439,9 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
                       : {}),
                     ...(genre && medium !== 'all'
                       ? {
-                          with_genres: String(genres[genre][medium]),
+                          [isHoliday(genre) ? 'with_keywords' : 'with_genres']: String(
+                            genres[genre][medium],
+                          ),
                           sort_by: 'popularity.desc',
                           [medium === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte']:
                             today,

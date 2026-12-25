@@ -77,7 +77,7 @@ header {
 nav,
 .brand,
 .row,
-.shortcuts > div,
+.genre-links,
 [role='search'],
 .filter-bar,
 .facts,
@@ -293,23 +293,22 @@ input::placeholder {
 .action:hover {
   filter: brightness(1.12);
 }
-.shortcuts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 11px 13px;
-  margin-top: 20px;
-  color: #a8a4ba;
-  font-weight: 500;
-  font-size: 14px;
-}
-.shortcuts > span {
-  padding-top: 7px;
-}
-.shortcuts > div {
-  flex-wrap: wrap;
+.genre-links {
   gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  padding: 5px;
+  margin: -5px;
 }
-.shortcuts button,
+.genre-links::-webkit-scrollbar {
+  display: none;
+}
+.genre-links button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.genre-links button,
 .filters button,
 .outline {
   border-radius: 999px;
@@ -320,7 +319,7 @@ input::placeholder {
   font-weight: 550;
   color: #dedce8;
 }
-.shortcuts button:hover,
+.genre-links button:hover,
 .outline:hover,
 .filters button:hover,
 .arrows button:enabled:hover,
@@ -609,6 +608,12 @@ footer button {
   width: min(660px, 100%);
   margin-bottom: 40px;
 }
+.hero .genre-links {
+  margin-top: 15px;
+}
+.browse .genre-links {
+  margin-bottom: 11px;
+}
 .browse h1 {
   font-size: clamp(28px, 3vw, 46px);
   overflow-wrap: anywhere;
@@ -640,7 +645,8 @@ footer button {
   transition: transform 0.2s;
 }
 .switch[aria-checked='true'] span,
-.filters button[aria-pressed='true'] {
+.filters button[aria-pressed='true'],
+.genre-links button[aria-pressed='true'] {
   background: #8554ed;
   color: white;
 }
@@ -972,14 +978,10 @@ select {
   .hero .wrap {
     padding: 55px 0 78px;
   }
-  .shortcuts {
-    font-size: 13px;
-    gap: 9px 10px;
-  }
-  .shortcuts > div {
+  .genre-links {
     gap: 7px;
   }
-  .shortcuts button {
+  .genre-links button {
     padding: 6px 10px;
   }
   .feature {
@@ -1022,9 +1024,6 @@ select {
   }
   .hero h1 {
     font-size: 5.5vw;
-  }
-  .popular button:last-child {
-    display: none;
   }
   .hero:before {
     background-size: 100vw;
@@ -1099,8 +1098,12 @@ select {
   input {
     font-size: 15px;
   }
-  .shortcuts {
-    margin-top: 15px;
+  .hero .genre-links {
+    margin-top: 10px;
+  }
+  .genre-links {
+    margin-right: -5vw;
+    padding-right: 5vw;
   }
   .feature,
   .arrows {
@@ -1233,16 +1236,8 @@ select {
     width: 88%;
     font-size: 15px;
   }
-  .shortcuts button {
-    font-size: 12px;
-  }
-  .shortcuts .genre-links {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-width: 290px;
-  }
   .genre-links button {
-    padding-inline: 4px;
+    font-size: 12px;
   }
   .meta {
     font-size: 12px;
@@ -1263,9 +1258,6 @@ select {
   }
 }
 @media (max-width: 400px) {
-  .popular button:nth-child(3) {
-    display: none;
-  }
   .track {
     grid-auto-columns: 45%;
   }

@@ -21,15 +21,16 @@ import {
   type Config,
   type Filter,
   type Limits,
+  type Medium,
   type Results,
   type Title,
 } from './catalog.ts'
 import {
   awards,
   genreName,
-  genres,
   isAward,
   isGenre,
+  pills,
   type Award,
   type Genre,
 } from './genres.ts'
@@ -45,7 +46,6 @@ const nav = {
   discover: 'Discover',
   movie: 'Movies',
   tv: 'TV Shows',
-  free: 'Included for me',
   saved: 'Watchlist',
   trending: 'Trending now',
   settings: 'Settings',
@@ -53,8 +53,8 @@ const nav = {
   public: 'Free services',
 }
 type View = keyof typeof nav | 'search' | Genre | Award
-type Navigate = (view: View, query?: string) => void
-const suggestions = ['Dune', 'Breaking Bad', 'Inception', 'The Matrix']
+// A genre or award opened from Movies or TV Shows stays in that tab.
+type Navigate = (view: View, query?: string, tab?: Medium) => void
 const feature: Title = {
   type: 'movie',
   id: 335984,
@@ -67,12 +67,40 @@ const feature: Title = {
 function route() {
   const params = new URLSearchParams(location.search)
   const query = params.get('q')?.trim().slice(0, 150) || ''
+  if (query) return { query, view: 'search' as View }
+  const name = params.get('view') ?? ''
+  const tab: Medium | undefined = name === 'movie' || name === 'tv' ? name : undefined
   const genre = params.get('genre') ?? ''
-  if (!query && isGenre(genre)) return { query, view: genre }
+  if (isGenre(genre)) return { query, view: genre as View, tab }
   const award = params.get('award') ?? ''
-  if (!query && isAward(award)) return { query, view: award }
-  const view = params.get('view') ?? ''
-  return { query, view: (query ? 'search' : Object.hasOwn(nav, view) ? view : 'discover') as View }
+  if (isAward(award)) return { query, view: award as View, tab }
+  return { query, view: (Object.hasOwn(nav, name) ? name : 'discover') as View, tab }
+}
+
+function GenrePills({ view, tab, go }: { view: View; tab?: Medium; go: Navigate }) {
+  const { sample } = useContext(LibraryContext)
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Keep the selected pill in sight when the row is wider than the screen.
+    const pill = row.current!.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!pill) return
+    const el = row.current!
+    el.scrollTo({ left: pill.offsetLeft - el.offsetLeft - (el.clientWidth - pill.offsetWidth) / 2 })
+  }, [view])
+  return (
+    <div className="genre-links" role="group" aria-label="Genre" ref={row}>
+      {/* The sample catalog has no holiday titles. */}
+      {pills(tab, sample ? undefined : new Date()).map(({ name, label }) => (
+        <button
+          key={name}
+          aria-pressed={tab && view === name}
+          onClick={() => (tab && view === name ? go(tab) : go(name, undefined, tab))}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 function Hero({ go }: { go: Navigate }) {
@@ -96,33 +124,7 @@ function Hero({ go }: { go: Navigate }) {
           )}
         </p>
         <SearchBox query="" onSearch={(term) => go('search', term)} />
-        <div className="shortcuts">
-          <span>Popular</span>
-          <div className="popular">
-            {suggestions.map((t) => (
-              <button key={t} onClick={() => go('search', t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <span>Genre</span>
-          <div className="genre-links" role="group" aria-label="Genre">
-            {Object.keys(genres)
-              .filter(isGenre)
-              .map((genre) => (
-                <button key={genre} onClick={() => go(genre)}>
-                  {genres[genre].label}
-                </button>
-              ))}
-            {Object.keys(awards)
-              .filter(isAward)
-              .map((award) => (
-                <button key={award} onClick={() => go(award)}>
-                  {awards[award]}
-                </button>
-              ))}
-          </div>
-        </div>
+        <GenrePills view="discover" go={go} />
         <button className="feature" onClick={() => open(feature)}>
           <Info size={15} /> {feature.title}
         </button>
@@ -196,8 +198,10 @@ function ResultGrid({
   url,
   sort,
   limits,
+  mineOnly,
 }: {
   url: string
+  mineOnly: boolean
   sort?: (items: Title[]) => Title[]
   limits: Limits
 }) {
@@ -215,7 +219,9 @@ function ResultGrid({
         <Empty>
           {more
             ? 'No matching titles on this page. Try the next page.'
-            : 'No matches found. Try a different title or filter.'}
+            : mineOnly
+              ? 'No matches on your subscriptions. Turn off My Subscriptions to see more.'
+              : 'No matches found. Try a different title or filter.'}
         </Empty>
       )}
       {error && <Failure error={error} retry={retry} />}
@@ -274,7 +280,13 @@ function Watchlist({ type, mineOnly, limits }: { type: Filter; mineOnly: boolean
       {current.length < saved.length ? (
         <Loading />
       ) : (
-        !matches.length && <Empty>No saved titles match these filters.</Empty>
+        !matches.length && (
+          <Empty>
+            {mineOnly
+              ? 'No saved titles match on your subscriptions. Turn off My Subscriptions to see more.'
+              : 'No saved titles match these filters.'}
+          </Empty>
+        )
       )}
     </>
   )
@@ -282,34 +294,40 @@ function Watchlist({ type, mineOnly, limits }: { type: Filter; mineOnly: boolean
 
 function Browse({
   view,
+  tab,
   query,
   go,
   setMineOnly,
 }: {
   view: Exclude<View, 'discover' | 'settings'>
+  tab?: Medium
   query: string
   go: Navigate
   setMineOnly: (enabled: boolean) => void
 }) {
   const { sample, params, hasOptions, prefs, mineOnly } = useContext(LibraryContext)
   const [limits, setLimits] = useState<Limits>(() => history.state?.limits ?? {})
+  useEffect(() => {
+    // Back can change the filters without leaving the Movies or TV Shows tab.
+    const back = () => setLimits(history.state?.limits ?? {})
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
   function changeLimits(next: Limits) {
     history.replaceState({ ...history.state, limits: next }, '')
     setLimits(next)
   }
-  const [type, setType] = useState<Filter>(() =>
-    view === 'tv' || view === 'movie' ? view : (history.state?.filter ?? 'all'),
-  )
+  const [type, setType] = useState<Filter>(() => tab ?? history.state?.filter ?? 'all')
   function selectType(filter: Filter) {
     history.replaceState({ ...history.state, filter }, '')
     setType(filter)
   }
-  const fixedCollection = view === 'free' || view === 'mine' || view === 'public'
+  const fixedCollection = view === 'mine' || view === 'public'
   const subscriptions = view === 'mine' || (!fixedCollection && mineOnly)
   const collection = subscriptions ? 'mine' : view === 'public' ? 'public' : 'all'
   const free = fixedCollection || mineOnly
   const heading = isGenre(view)
-    ? 'Popular ' + (type === 'tv' ? genreName(view, type) : genres[view].label)
+    ? 'Popular ' + genreName(view, type) + (tab ? ' ' + nav[tab] : '')
     : view === 'search'
       ? 'Results for “' + query + '”'
       : isAward(view)
@@ -327,9 +345,7 @@ function Browse({
       ? 'Select at least one subscription in Settings to see titles included in your plans.'
       : view === 'public' && !prefs.includeFree
         ? 'Enable free services in Settings to see these titles.'
-        : view === 'free' && !hasOptions
-          ? 'Choose your subscriptions or enable free services to see what you can watch.'
-          : null
+        : null
   const filters = new URLSearchParams({ query, type, free: String(free), collection })
   if (isGenre(view)) filters.set('genre', view)
   if (isAward(view)) filters.set('award', view)
@@ -338,7 +354,7 @@ function Browse({
   if (limits.minRating) filters.set('minRating', String(limits.minRating))
   if (limits.contentRatings?.length) filters.set('contentRatings', limits.contentRatings.join(','))
   const url = 'catalog?' + params + '&' + filters
-  const showTypes = view !== 'movie' && view !== 'tv' && !isAward(view)
+  const showTypes = !tab && !isAward(view)
   const filterNote = [
     query && !free && hasOptions && 'Best match, then free',
     isAward(view) && 'Nominees, newest first',
@@ -363,12 +379,8 @@ function Browse({
           </button>
         )}
       </div>
-      <TitleFilters
-        limits={limits}
-        change={changeLimits}
-        note={filterNote}
-        medium={view === 'movie' || view === 'tv' ? view : undefined}
-      >
+      {tab && <GenrePills view={view} tab={tab} go={go} />}
+      <TitleFilters limits={limits} change={changeLimits} note={filterNote} medium={tab}>
         {showTypes &&
           (['all', 'movie', 'tv'] as const).map((t) => (
             <button key={t} aria-pressed={type === t} onClick={() => selectType(t)}>
@@ -388,7 +400,13 @@ function Browse({
       ) : view === 'saved' ? (
         <Watchlist key={params} type={type} mineOnly={mineOnly} limits={limits} />
       ) : (
-        <ResultGrid key={url} url={url} sort={sort} limits={limits} />
+        <ResultGrid
+          key={url}
+          url={url}
+          sort={sort}
+          limits={limits}
+          mineOnly={mineOnly && !fixedCollection}
+        />
       )}
       {sample && query && (
         <p className="hint">
@@ -407,7 +425,7 @@ function Browse({
 }
 
 function App({ config }: { config: Config }) {
-  const [{ view, query }, setRoute] = useState(route)
+  const [{ view, query, tab }, setRoute] = useState(route)
   const focusAfterClear = useRef(false)
   useEffect(() => {
     if (!focusAfterClear.current) return
@@ -420,15 +438,19 @@ function App({ config }: { config: Config }) {
     'teleboom.preferences',
     initialPreferences(readLocal('teleboom.services', null)),
   )
-  // Preserve the saved switch position from before it was renamed.
-  const [mineOnly, setMineOnly, filterFailed] = useLocal('teleboom.freeOnly', false)
   const prefs = preferences(stored)
+  // Start on when there are plans to match. The older teleboom.freeOnly setting
+  // is ignored because it saved the previous off default on the first visit.
+  const [mineOnly, setMineOnly, filterFailed] = useLocal(
+    'teleboom.mineOnly',
+    prefs.subscriptions.length > 0,
+  )
   const hasOptions = prefs.subscriptions.length > 0 || prefs.includeFree
   const [country, setCountry, countryFailed] = useLocal('teleboom.region', 'US')
   const region = config.regions.some((r) => r.code === country) ? country : 'US'
   const [saved, setSaved, failed] = useLocal<Title[]>('teleboom.watchlist', [])
 
-  const go: Navigate = (next, term) => {
+  const go: Navigate = (next, term, within) => {
     // Count consecutive searches so clearing returns to the original browse page
     // while Back can still step through each individual search.
     const depth = history.state?.searchDepth ?? (history.state?.fromApp && view === 'search' ? 1 : 0)
@@ -444,19 +466,20 @@ function App({ config }: { config: Config }) {
       }
       return
     }
+    const pick = isGenre(next) ? 'genre=' + next : isAward(next) ? 'award=' + next : ''
     const path = term
       ? '?q=' + encodeURIComponent(term)
-      : isGenre(next)
-        ? '?genre=' + next
-        : isAward(next)
-          ? '?award=' + next
-          : next === 'discover'
-            ? '/'
-            : '?view=' + next
+      : pick
+        ? '?' + (within ? 'view=' + within + '&' : '') + pick
+        : next === 'discover'
+          ? '/'
+          : '?view=' + next
     if (path === location.pathname + location.search || path === location.search) return
     const hasOrigin = view !== 'search' || depth > 0
     const searchDepth = next === 'search' && hasOrigin ? depth + 1 : 0
-    history.pushState({ fromApp: true, searchDepth }, '', path)
+    // Changing the genre within a tab keeps its filters.
+    const limits = tab && (within ?? next) === tab ? history.state?.limits : undefined
+    history.pushState({ fromApp: true, searchDepth, limits }, '', path)
     setRoute(route())
     window.scrollTo(0, 0)
   }
@@ -476,12 +499,13 @@ function App({ config }: { config: Config }) {
         : [{ ...item, offers: [], link: '' }, ...list],
     )
   }
+  const currentTab = tab ?? (isGenre(view) || isAward(view) ? 'discover' : view)
   function navButton(v: keyof typeof nav) {
     return (
       <button
         key={v}
         className={v}
-        aria-current={view === v || (v === 'discover' && isGenre(view)) ? 'page' : undefined}
+        aria-current={currentTab === v ? 'page' : undefined}
         onClick={() => go(v)}
         aria-label={nav[v]}
       >
@@ -511,7 +535,7 @@ function App({ config }: { config: Config }) {
             <img src="/teleboom.svg" alt="" />
             Teleboom
           </a>
-          <nav>{(['discover', 'movie', 'tv', 'free'] as const).map(navButton)}</nav>
+          <nav>{(['discover', 'movie', 'tv'] as const).map(navButton)}</nav>
           {navButton('saved')}
           <button
             className="settings-link"
@@ -544,7 +568,14 @@ function App({ config }: { config: Config }) {
         ) : view === 'discover' ? (
           <Home go={go} />
         ) : (
-          <Browse key={view + query} view={view} query={query} go={go} setMineOnly={setMineOnly} />
+          <Browse
+            key={tab ?? view + query}
+            view={view}
+            tab={tab}
+            query={query}
+            go={go}
+            setMineOnly={setMineOnly}
+          />
         )}
       </main>
       <footer className="wrap">
