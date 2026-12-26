@@ -84,6 +84,9 @@
 .tv-app .see-all {
   scroll-margin: 16px;
 }
+.tv-app .tv-watch .action {
+  scroll-margin: 8px;
+}
 .tv-app .genre-links button,
 .tv-app .filter-bar button {
   scroll-margin: 5px;
@@ -216,7 +219,7 @@
   max-height: 64vh;
 }
 .tv-app .backdrop {
-  height: 210px;
+  height: 150px;
 }
 .tv-app .details .shelf {
   --count: 5;
