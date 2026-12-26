@@ -4,6 +4,7 @@ import type { Config } from './catalog.ts'
 import { Choice } from './Choice.tsx'
 import { isTv, opensApps } from './tv.ts'
 import { LgSettings } from './LgTv.tsx'
+import { LocalChannels } from './LocalChannels.tsx'
 import { TvConnectionTest } from './TvConnectionTest.tsx'
 
 type SettingsProps = {
@@ -34,7 +35,7 @@ export function Settings({
         <ArrowLeft size={17} /> Back
       </button>
       <h1>Settings</h1>
-      <p>Manage your streaming services{pairing ? ', TV' : ''} and watch region.</p>
+      <p>Manage your streaming services{pairing ? ', TV' : ''} and location.</p>
       <div className="preference-grid">
         <section>
           <div className="section-title">
@@ -86,13 +87,12 @@ export function Settings({
         </section>
         <div className="preference-side">
           {pairing && <LgSettings />}
-          {!isTv && <TvConnectionTest />}
           <section>
             <h2>
               <Globe2 />
-              Watch region
+              Location
             </h2>
-            <p>See streaming options available in your country.</p>
+            <p>Your country sets which streaming options you see.</p>
             <Choice
               label="Watch region"
               disabled={config.sample}
@@ -100,7 +100,9 @@ export function Settings({
               change={setRegion}
               options={config.regions.map((r) => ({ value: r.code, label: r.name }))}
             />
+            {config.localTV && region === 'US' && <LocalChannels />}
           </section>
+          {!isTv && <TvConnectionTest />}
         </div>
       </div>
       {!failed && (

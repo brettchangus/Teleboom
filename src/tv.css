@@ -189,6 +189,9 @@
 .tv-app .suggestions {
   max-height: 34vh;
 }
+.tv-app .local-channels input {
+  scroll-margin-top: 220px;
+}
 /* While the TV's keyboard covers the lower half, move search to the top. */
 .tv-app.typing header,
 .tv-app.typing .hero h1,

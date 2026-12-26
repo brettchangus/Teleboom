@@ -97,7 +97,7 @@ const controls = 'button:not(:disabled):not(.close):not(.hide-keyboard), input:n
 const strips = '.track, .filter-bar, .hero .genre-links'
 // What to select first on a page or in a window.
 const starts =
-  '.tv-options [aria-current], .tv-watch .action:not(:disabled), main .card .title-link, main .service-control'
+  '.tv-options [aria-current], .tv-watch .action:not(:disabled), main .card .title-link, main .game button, main .service-control'
 
 function visible(el: Element) {
   const box = el.getBoundingClientRect()
@@ -128,6 +128,8 @@ export function startRemote() {
     const search = open && !!input.closest('[role="search"]')
     document.documentElement.classList.toggle('typing', search)
     if (search) window.scrollTo(0, 0)
+    // Keep other text boxes above the keyboard, which covers the lower half.
+    else if (open) input.scrollIntoView({ block: 'start' })
   }
   function typingIn(input: Element | null, open: boolean) {
     if (!(input instanceof HTMLInputElement)) return

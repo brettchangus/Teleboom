@@ -31,6 +31,9 @@ import {
   watchLinks,
 } from './watch.ts'
 import { createEpisodeLookup, seriesId } from './episodes.ts'
+import { createSports } from './sports.ts'
+import { createStations } from './stations.ts'
+import { isSport } from '../src/sports.ts'
 import type { BrowserAccess } from './browserAccess.ts'
 import examples from './sample.json' with { type: 'json' }
 
@@ -118,6 +121,8 @@ export function api(
   const router = express.Router()
   const live = token || apiKey ? createTmdb(token, apiKey) : null
   const lookup = createEpisodeLookup()
+  const stations = localTV ? createStations() : undefined
+  const games = createSports(fetch, stations?.local)
   const watchCache = new Map<string, { expires: number; value: WatchLinks }>()
   async function links(
     type: Medium,
@@ -182,7 +187,8 @@ export function api(
     if (verifiedNetflix[key]) return verifiedNetflix[key]
     return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
   }
-  if (localTV) {
+  if (stations) {
+    router.use('/stations', stations.router)
     router.use(
       '/lg',
       lgRouter(
@@ -302,6 +308,11 @@ export function api(
     } catch {
       throw new ApiError(502, 'Netflix title lookup is temporarily unavailable.')
     }
+  })
+  router.get('/sports/:sport', async (req, res) => {
+    const { sport } = req.params
+    if (!isSport(sport)) throw new ApiError(404, 'Unknown sport.')
+    res.json(await games(sport))
   })
   router.get('/person/:id', async (req, res) => {
     const { id } = req.params

@@ -12,6 +12,7 @@ import {
   Settings as Gear,
   Tv,
   TrendingUp,
+  Trophy,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans/index.css'
 import './style.css'
@@ -43,6 +44,8 @@ import { Settings } from './Settings.tsx'
 import { TvTestPage } from './TvConnectionTest.tsx'
 import { isTv, startRemote } from './tv.ts'
 import { SearchBox } from './SearchBox.tsx'
+import { Sports } from './Sports.tsx'
+import { isSport, type Sport } from './sports.ts'
 import { TitleFilters } from './TitleFilters.tsx'
 import { initialPreferences, matchesCollection, preferences, watchParams } from './services.ts'
 import { Card, Failure, LibraryContext, Loading, Modal, Shelf, TitleDialog } from './Titles.tsx'
@@ -51,6 +54,7 @@ const nav = {
   discover: 'Discover',
   movie: 'Movies',
   tv: 'TV Shows',
+  sports: 'Sports',
   saved: 'Watchlist',
   trending: 'Trending now',
   settings: 'Settings',
@@ -58,7 +62,7 @@ const nav = {
   public: 'Free services',
 }
 // Shown only in the floating bar on phones and tablets.
-const tabIcons = { discover: <Compass />, movie: <Clapperboard />, tv: <Tv /> }
+const tabIcons = { discover: <Compass />, movie: <Clapperboard />, tv: <Tv />, sports: <Trophy /> }
 type View = keyof typeof nav | 'search' | 'person' | Genre | Award
 // A genre or award opened from Movies or TV Shows stays in that tab.
 type Navigate = (view: View, query?: string, tab?: Medium) => void
@@ -71,7 +75,7 @@ const feature: Title = {
   link: '',
   backdrop: '/art/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg',
 }
-type Route = { query: string; view: View; tab?: Medium; person?: string }
+type Route = { query: string; view: View; tab?: Medium; person?: string; sport?: Sport }
 function route(): Route {
   const params = new URLSearchParams(location.search)
   const query = params.get('q')?.trim().slice(0, 150) || ''
@@ -80,6 +84,8 @@ function route(): Route {
   if (/^[1-9]\d{0,9}$/.test(person)) return { query, view: 'person', person }
   const name = params.get('view') ?? ''
   const tab: Medium | undefined = name === 'movie' || name === 'tv' ? name : undefined
+  const sport = params.get('sport') ?? ''
+  if (name === 'sports') return { query, view: name, sport: isSport(sport) ? sport : undefined }
   const genre = params.get('genre') ?? ''
   if (isGenre(genre)) return { query, view: genre, tab }
   const award = params.get('award') ?? ''
@@ -310,7 +316,7 @@ function Browse({
   go,
   setMineOnly,
 }: {
-  view: Exclude<View, 'discover' | 'settings'>
+  view: Exclude<View, 'discover' | 'settings' | 'sports'>
   tab?: Medium
   query: string
   person?: string
@@ -444,7 +450,7 @@ function Browse({
 }
 
 function App({ config }: { config: Config }) {
-  const [{ view, query, tab, person }, setRoute] = useState<Route>(route)
+  const [{ view, query, tab, person, sport }, setRoute] = useState<Route>(route)
   const focusAfterClear = useRef(false)
   useEffect(() => {
     if (!focusAfterClear.current) return
@@ -504,6 +510,10 @@ function App({ config }: { config: Config }) {
     setRoute(route())
     window.scrollTo(0, 0)
   }
+  function pickSport(next?: Sport) {
+    history.pushState({ fromApp: true }, '', '?view=sports' + (next ? '&sport=' + next : ''))
+    setRoute(route())
+  }
   useEffect(() => {
     function back() {
       setOpened([])
@@ -560,7 +570,7 @@ function App({ config }: { config: Config }) {
             <img src="/teleboom.svg" alt="" />
             Teleboom
           </a>
-          <nav>{(['discover', 'movie', 'tv'] as const).map(navButton)}</nav>
+          <nav>{(['discover', 'movie', 'tv', 'sports'] as const).map(navButton)}</nav>
           {navButton('saved')}
           <button
             className="settings-link"
@@ -592,6 +602,14 @@ function App({ config }: { config: Config }) {
           />
         ) : view === 'discover' ? (
           <Home go={go} />
+        ) : view === 'sports' ? (
+          <Sports
+            sport={sport}
+            pick={pickSport}
+            setMineOnly={setMineOnly}
+            settings={() => go('settings')}
+            canLocate={config.localTV && region === 'US'}
+          />
         ) : (
           <Browse
             key={tab ?? view + query + (person ?? '')}

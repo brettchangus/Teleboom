@@ -15,6 +15,7 @@
     "tv-test": "node server/phone.ts",
     "tv-app": "node scripts/tvApp.ts",
     "awards": "node --env-file=.env.local scripts/awards.ts",
+    "stations": "node scripts/stations.ts",
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {

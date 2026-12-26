@@ -30,7 +30,7 @@ Open [Teleboom on your computer](http://127.0.0.1:5173/). Leave the terminal run
    | macOS or Linux | `cp .env.example .env.local` |
 
 3. In `.env.local`, paste your token after `TMDB_READ_TOKEN=`. If you use a v3 API key instead, fill in `TMDB_API_KEY=`. Leave the other field empty.
-4. Restart `npm run dev` and select your watch region in **Settings**. The default is the United States.
+4. Restart `npm run dev` and select your watch region under **Settings → Location**. The default is the United States.
 
 The Node server contacts TMDB and caches successful responses for 15 minutes. Keep credentials in the ignored `.env.local` file. If port 5173 is busy, set `PORT` to an available port in that file and use the address printed at startup.
 
@@ -41,12 +41,23 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 - **Halloween** appears with the genres in October, and **Christmas** from November 15 through January 1.
 - **Oscars** and **Emmys** list nominees, newest first, and label the winners. Movies has Oscars and TV Shows has Emmys. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).
 - **Filters** set a minimum release year and viewer rating, and a maximum movie length. Movie length doesn’t affect TV shows. Returning series also qualify by the premiere date of their latest season. You can select multiple US content rating groups, such as PG-13 / TV-14 and R / TV-MA.
+- **Sports** shows which service has each live and upcoming NFL, NBA, MLB, NHL and college game for the next seven days. Select a sport to see only its games. With **My Subscriptions** off, NFL, NBA, MLB and NHL games without a national channel appear too.
 - **Watchlist** saves titles in this browser. The watchlist, preferences and saved Netflix links are local to the browser and site address.
 
 <p align="center">
   <img src="docs/mobile.jpg" alt="Popular crime titles and filters on a phone" width="36%">
   <img src="docs/title.jpg" alt="Stranger Things details with cast, Netflix availability and Watch on TV" width="53%">
 </p>
+
+### Where sports listings come from
+
+Games, scores and channels come from ESPN’s public scoreboards, which need no key but are undocumented and may change. Scores refresh every 30 seconds while the page is open. Teleboom matches US national channels to the services that include them, using the list in [src/sports.ts](src/sports.ts). Update that list if a service gains or loses a channel. YouTube TV means its base plan, and TNT, TBS and truTV games on HBO MAX need its Standard or Premium plan. League passes, NFL Sunday Ticket, MLB Network and team channels are left out.
+
+ABC, CBS, Fox and NBC split some games between their local stations, such as Sunday afternoon NFL games. To see the ones you get, enter your ZIP code under **Settings → Location** on any device. Teleboom picks the nearest station for each network, and you can change any that don’t match YouTube TV. The ZIP code is saved in `~/.teleboom/stations.json` on the PC and is never sent to another service.
+
+Station listings come from [epgshare01](https://epgshare01.online/), a free community guide that covers about the next three days. It’s about 60 MB, so Teleboom checks for a new copy at most every three hours while Sports is in use, and keeps only your stations’ games. **Your local game** lists the possible games when there’s no ZIP code, your station isn’t in the guide or its listing isn’t out yet. Stations and ZIP code locations are saved in `server/stations.json`, built from Wikipedia and US Census data. Run `npm run stations` to rebuild it when stations change networks.
+
+Single national games, including the 4:25 PM Eastern NFL window, are listed on their own. NHL and MLB games on ESPN+ or ESPN Unlimited are blacked out in the teams’ home areas. College lists every top-division football game and basketball games with ranked teams.
 
 ## Choose your subscriptions
 
