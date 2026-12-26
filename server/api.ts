@@ -177,15 +177,16 @@ export function api(
       throw new ApiError(502, 'Couldn’t load episodes. Try again or open the app.')
     }
   }
+  async function findNetflix(type: Medium, id: number) {
+    const key = type + '/' + id
+    if (verifiedNetflix[key]) return verifiedNetflix[key]
+    return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
+  }
   if (localTV) {
     router.use(
       '/lg',
       lgRouter(
-        async (type, id) => {
-          const key = type + '/' + id
-          if (verifiedNetflix[key]) return verifiedNetflix[key]
-          return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
-        },
+        findNetflix,
         { links, episodes, home },
       ),
     )
@@ -291,6 +292,16 @@ export function api(
     res.json(
       await links(type as Medium, Number(id), res.locals.region, res.locals.prefs.includeFree),
     )
+  })
+  router.get('/netflix/:type/:id', async (req, res) => {
+    const { type, id } = req.params
+    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
+      throw new ApiError(400, 'Invalid title.')
+    try {
+      res.json({ netflixId: (await findNetflix(type as Medium, Number(id))) ?? null })
+    } catch {
+      throw new ApiError(502, 'Netflix title lookup is temporarily unavailable.')
+    }
   })
   router.get('/person/:id', async (req, res) => {
     const { id } = req.params

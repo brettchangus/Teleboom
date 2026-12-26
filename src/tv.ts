@@ -1,3 +1,5 @@
+import { ownLaunchPayload, type AppRequest } from './tvApps.ts'
+
 // Remote control support for the LG TV app. Open /?tv=1 to preview it in a
 // desktop browser, using the arrow keys, Enter and Escape.
 function detect() {
@@ -11,6 +13,39 @@ function detect() {
   }
 }
 export const isTv = detect()
+
+type Bridge = { onservicecallback: (reply: string) => void; call: (uri: string, body: string) => void }
+type BridgeWindow = { WebOSServiceBridge?: new () => Bridge; PalmServiceBridge?: new () => Bridge }
+const Bridge =
+  typeof window === 'undefined'
+    ? undefined
+    : ((window as BridgeWindow).WebOSServiceBridge ?? (window as BridgeWindow).PalmServiceBridge)
+// The installed TV app can open other apps. The TV's web browser can't.
+export const opensApps = isTv && !!Bridge
+
+export function openApp(request?: string | AppRequest) {
+  return new Promise<void>((resolve, reject) => {
+    const bridge = new Bridge!()
+    const timer = setTimeout(() => reject(new Error('The TV didn’t respond. Please try again.')), 6000)
+    bridge.onservicecallback = (reply) => {
+      clearTimeout(timer)
+      const { returnValue, errorCode } = JSON.parse(reply)
+      if (returnValue) resolve()
+      else
+        reject(
+          new Error(
+            Number(errorCode) === -101
+              ? 'This app isn’t installed. Get it from the TV’s app store.'
+              : 'The TV couldn’t open this app.',
+          ),
+        )
+    }
+    bridge.call(
+      'luna://com.webos.applicationManager/launch',
+      JSON.stringify(ownLaunchPayload(request)),
+    )
+  })
+}
 
 export type Box = { left: number; top: number; right: number; bottom: number }
 export type Direction = 'left' | 'right' | 'up' | 'down'

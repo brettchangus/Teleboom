@@ -56,7 +56,7 @@ export function useTvEpisodes(id: number, region: string, service: string, link?
       )}
     </div>
   )
-  const linked = link?.linkedEpisode ?? (link?.episode ? link.tvTarget : undefined)
+  const linked = link?.episode ? link.tvTarget : undefined
   const target = selected?.tvTarget ?? linked
   return {
     picker,

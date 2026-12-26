@@ -56,7 +56,6 @@ export type WatchLink = {
   url: string
   episode?: boolean
   tvTarget?: string
-  linkedEpisode?: string
   episodePicker?: boolean
 }
 export type TvSeason = {

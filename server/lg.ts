@@ -4,7 +4,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Medium } from '../src/catalog.ts'
 import { findTelevisions, isLocalTv } from './discovery.ts'
-import { TvError, webos, tvApps, type Pairing } from './webos.ts'
+import { tvApps } from '../src/tvApps.ts'
+import { TvError, webos, type Pairing } from './webos.ts'
 import { watchHub } from './watch.ts'
 import type { TvSeason, WatchLinks } from '../src/services.ts'
 import type { BrowserAccess } from './browserAccess.ts'
@@ -231,7 +232,7 @@ export function lgRouter(
         } else {
           const link = (await options.links?.(type, id, region))?.[service]
           if (linkedEpisode === true && type === 'tv')
-            target = link?.linkedEpisode ?? (link?.episode ? link.tvTarget : undefined)
+            target = link?.episode ? link.tvTarget : undefined
           else if (!link?.episode) target = link?.tvTarget
         }
         if (!target)

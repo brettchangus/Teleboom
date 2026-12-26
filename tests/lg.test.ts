@@ -10,7 +10,8 @@ import { api } from '../server/api.ts'
 import { createTmdb } from '../server/tmdb.ts'
 import { lgRouter, netflixId, parseNetflixLink } from '../server/lg.ts'
 import { findTelevisions, isLocalTv } from '../server/discovery.ts'
-import { webos, netflixPayload, type AppRequest } from '../server/webos.ts'
+import { webos } from '../server/webos.ts'
+import { netflixPayload, ownLaunchPayload, type AppRequest } from '../src/tvApps.ts'
 import { hasNetflix } from '../src/services.ts'
 
 const address = '192.168.1.240'
@@ -188,6 +189,16 @@ test('webOS waits for pairing permission, pins the TV and sends Netflix the exac
     /movies\/80057281&source_type=4$/,
   )
   assert.deepEqual(netflixPayload(), { id: 'netflix' })
+  // The TV app sends the same title through the TV's own launcher.
+  assert.deepEqual(ownLaunchPayload('80057281'), {
+    id: 'netflix',
+    params: { contentTarget: messages[2].payload.contentId },
+  })
+  assert.deepEqual(ownLaunchPayload(), { id: 'netflix' })
+  assert.deepEqual(ownLaunchPayload({ app: 'prime', target: 'B0CN4HV16N' }), {
+    id: 'amazon',
+    params: { contentTarget: 'B0CN4HV16N' },
+  })
   await assert.rejects(
     webos({ ...device, fingerprint: 'different' }, undefined, connect),
     /identity changed/,

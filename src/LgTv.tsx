@@ -4,9 +4,10 @@ import { encode } from 'uqr'
 import { key, type Title } from './catalog.ts'
 import { get, useData, useLocal } from './data.ts'
 import { Choice } from './Choice.tsx'
-import { isTv } from './tv.ts'
+import { isTv, openApp, opensApps } from './tv.ts'
 import { useTvEpisodes } from './TvEpisodes.tsx'
 import type { services, WatchLinks } from './services.ts'
+import type { AppRequest } from './tvApps.ts'
 
 type Status = {
   address?: string | null
@@ -312,14 +313,21 @@ export function WatchOnTv({
   links?: WatchLinks
   loading: boolean
 }) {
-  const { data, error, retry } = useData<Status>('lg')
+  const { data: pairing, error, retry } = useData<Status>(opensApps ? null : 'lg')
+  const data = opensApps ? { address: 'this TV' } : pairing
   const [savedLinks, saveLinks, saveFailed] = useLocal<Record<string, string>>(
     'teleboom.netflix',
     {},
   )
   const savedId = savedLinks[key(item)]
-  const [selection, select] = useState(apps[0].key)
-  const app = apps.find((s) => s.key === selection) ?? apps[0]
+  const [selection, select] = useState('')
+  // Until one is chosen, prefer a service that can open the title itself.
+  const app =
+    apps.find((s) => s.key === selection) ??
+    apps.find(
+      (s) => s.key === 'netflix' || links?.[s.key]?.tvTarget || links?.[s.key]?.episodePicker,
+    ) ??
+    apps[0]
   const netflix = app.key === 'netflix'
   const {
     picker,
@@ -346,16 +354,26 @@ export function WatchOnTv({
     try {
       if (!netflix) {
         const appOnly = mode === 'app' || !direct
-        await tvRequest('launch', {
-          service: app.key,
-          type: item.type,
-          id: item.id,
-          region,
-          appOnly,
-          ...episodeSelection,
-        })
+        if (opensApps)
+          await openApp({
+            app: app.key as AppRequest['app'],
+            target: appOnly ? undefined : linkInfo?.tvTarget,
+          })
+        else
+          await tvRequest('launch', {
+            service: app.key,
+            type: item.type,
+            id: item.id,
+            region,
+            appOnly,
+            ...episodeSelection,
+          })
         setNotice(
-          appOnly ? 'Opening ' + app.name + ' on your TV.' : 'Sent to ' + app.name + ' on your TV.',
+          opensApps
+            ? 'Opening ' + app.name + '.'
+            : appOnly
+              ? 'Opening ' + app.name + ' on your TV.'
+              : 'Sent to ' + app.name + ' on your TV.',
         )
         return
       }
@@ -363,11 +381,13 @@ export function WatchOnTv({
       if (mode === 'title' && !savedId) {
         const controller = new AbortController()
         lookup.current = controller
-        const result = await tvRequest<{ netflixId: string | null }>(
-          'resolve',
-          { type: item.type, id: item.id },
-          controller.signal,
-        )
+        const result = opensApps
+          ? await get<{ netflixId: string | null }>('netflix/' + key(item), controller.signal)
+          : await tvRequest<{ netflixId: string | null }>(
+              'resolve',
+              { type: item.type, id: item.id },
+              controller.signal,
+            )
         if (controller.signal.aborted) return
         if (!result.netflixId) {
           setNotice(
@@ -379,6 +399,11 @@ export function WatchOnTv({
           return
         }
         netflixId = result.netflixId
+      }
+      if (opensApps) {
+        await openApp(mode === 'app' ? undefined : netflixId)
+        setNotice('Opening Netflix.')
+        return
       }
       const result = await tvRequest<{ netflixId?: string }>(
         'launch',
@@ -405,11 +430,11 @@ export function WatchOnTv({
     }
   }
   const watchLabel = isTv ? 'Watch on ' + app.name : 'Watch on TV'
-  if (data?.remote && !data.address)
+  if (pairing?.remote && !pairing.address)
     return (
       <div className="tv-watch">
         {!isTv && <strong>Watch on TV</strong>}
-        <BrowserControls status={data} refresh={retry} />
+        <BrowserControls status={pairing} refresh={retry} />
       </div>
     )
   return (

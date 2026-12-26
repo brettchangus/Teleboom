@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import express from 'express'
 import { api } from '../server/api.ts'
 import { destination, watchLinks, normalizeDisney } from '../server/watch.ts'
-import { launchPayload } from '../server/webos.ts'
+import { launchPayload } from '../src/tvApps.ts'
 import { watchProvider, type WatchLinks } from '../src/services.ts'
 
 test('Watch now uses direct providers, excluding store listings and unrelated channels', () => {
@@ -46,13 +46,13 @@ test('watch destinations require an exact provider host and title path', () => {
     undefined,
   )
   const apple = 'umc.cmc.1srk2goyh2q2zdxcx605w8vtx'
-  assert.equal(
+  assert.deepEqual(
     destination(
       'tv',
       'https://tv.apple.com/us/episode/pilot/umc.cmc.s80mx1ic96pu6ewupz8pfasf?at=tracking&showId=' +
         apple,
-    )?.[1].url,
-    'https://tv.apple.com/show/' + apple,
+    )?.[1],
+    { url: 'https://tv.apple.com/show/' + apple, tvTarget: 'https://tv.apple.com/us/show/' + apple },
   )
   assert.equal(
     destination('tv', 'https://play.max.com/video/watch/c07ae042-082e-4b53-ba86-b6ac5e3004db')?.[1]
@@ -132,34 +132,7 @@ test('resolve legacy Disney and HBO links only through trusted title redirects',
     },
   )
   assert.equal(result.hbo?.url, url)
-  assert.equal(result.hbo?.tvTarget, undefined)
-})
-
-test('keep a separate episode ID only for a matching Apple TV series', async () => {
-  const show = 'umc.cmc.1srk2goyh2q2zdxcx605w8vtx'
-  const episode = 'umc.cmc.s80mx1ic96pu6ewupz8pfasf'
-  const homepage = 'https://tv.apple.com/show/' + show
-  const check = async (id: string) =>
-    (
-      await watchLinks(
-        'tv',
-        { homepage, imdb: 'tt11280740' },
-        new Set(['apple-tv']),
-        'US',
-        async () =>
-          Response.json({
-            streams: [
-              {
-                name: 'Apple TV',
-                externalUrl: 'https://tv.apple.com/us/episode/pilot/' + episode + '?showId=' + id,
-              },
-            ],
-          }),
-      )
-    )['apple-tv']
-  assert.equal((await check(show))?.linkedEpisode, episode)
-  assert.equal((await check(show))?.url, homepage)
-  assert.equal((await check(show + 'a'))?.linkedEpisode, undefined)
+  assert.equal(result.hbo?.tvTarget, 'show-' + id)
 })
 
 test('sample catalog returns only available offers and honors free service preferences', async (t) => {
@@ -179,11 +152,20 @@ test('sample catalog returns only available offers and honors free service prefe
     'https://tv.apple.com/show/umc.cmc.1srk2goyh2q2zdxcx605w8vtx',
   )
   assert.ok((await watch('movie/11')).disney)
-  assert.ok((await watch('movie/693134')).hbo?.tvTarget)
+  assert.equal(
+    (await watch('movie/693134')).hbo?.tvTarget,
+    'show-f0a4f239-0b57-47e2-a39a-54fb96925e61',
+  )
   assert.ok((await watch('movie/141')).prime)
   assert.equal((await watch('movie/141')).kanopy, undefined)
   assert.ok((await watch('movie/141?includeFree=true')).kanopy)
   assert.deepEqual(await watch('movie/95396'), {})
+  // The TV app looks up Netflix titles without the PC's TV controls.
+  const netflix = async (path: string) =>
+    (await fetch('http://127.0.0.1:' + address.port + '/api/netflix/' + path)).json()
+  assert.deepEqual(await netflix('tv/66732'), { netflixId: '80057281' })
+  assert.deepEqual(await netflix('movie/11'), { netflixId: null })
+  assert.deepEqual(await netflix('person/11'), { error: 'Invalid title.' })
 })
 
 test('webOS uses fixed app IDs and supplies title arguments only when requested', () => {
@@ -202,12 +184,16 @@ test('webOS uses fixed app IDs and supplies title arguments only when requested'
   assert.deepEqual(launchPayload({ app: 'hbo' }), { id: 'com.wbd.stream' })
 })
 
-test('HBO MAX plays a video using the LG Search link verified on a G3', () => {
-  const target = '83eca32a-12d2-4e05-8245-e17855c9e390'
-  const contentId = 'bolt-video-83eca32a-12d2-4e05-8245-e17855c9e390?utm_source=universal_search'
-  assert.deepEqual(launchPayload({ app: 'hbo', target }), {
-    id: 'com.wbd.stream',
-    contentId,
-    params: { contentTarget: contentId, handledBy: 'app' },
-  })
+test('HBO MAX opens episodes and movie pages using the LG Search links verified on a G3', () => {
+  for (const target of [
+    'video-83eca32a-12d2-4e05-8245-e17855c9e390',
+    'show-52217243-a137-45d6-9c6a-0dfab4633034',
+  ]) {
+    const contentId = 'bolt-' + target + '?utm_source=universal_search'
+    assert.deepEqual(launchPayload({ app: 'hbo', target }), {
+      id: 'com.wbd.stream',
+      contentId,
+      params: { contentTarget: contentId, handledBy: 'app' },
+    })
+  }
 })

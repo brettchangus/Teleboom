@@ -25,7 +25,7 @@ import {
 import { useData } from './data.ts'
 import { serviceCount, subscription, watchProvider, type Preferences, type WatchLinks } from './services.ts'
 import { WatchOnTv } from './LgTv.tsx'
-import { isTv } from './tv.ts'
+import { isTv, opensApps } from './tv.ts'
 
 type Library = {
   mineOnly: boolean
@@ -383,7 +383,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
               Availability by JustWatch{sample && ' · Sample listings'}.
               {!isTv && ' Watch now opens the provider. A subscription or sign-in may be required.'}
             </small>
-            {localTV && apps.length > 0 && (
+            {(localTV || opensApps) && apps.length > 0 && (
               <WatchOnTv
                 item={data}
                 region={region}

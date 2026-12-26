@@ -2,7 +2,7 @@ import { ArrowLeft, Check, Globe2, CirclePlay } from 'lucide-react'
 import { services, type Preferences } from './services.ts'
 import type { Config } from './catalog.ts'
 import { Choice } from './Choice.tsx'
-import { isTv } from './tv.ts'
+import { isTv, opensApps } from './tv.ts'
 import { LgSettings } from './LgTv.tsx'
 import { TvConnectionTest } from './TvConnectionTest.tsx'
 
@@ -26,13 +26,15 @@ export function Settings({
   failed,
 }: SettingsProps) {
   const selected = prefs.subscriptions
+  // The TV app opens apps itself, so there's nothing to pair.
+  const pairing = config.localTV && !opensApps
   return (
     <div className="wrap preference-page">
       <button className="return" onClick={back}>
         <ArrowLeft size={17} /> Back
       </button>
       <h1>Settings</h1>
-      <p>Manage your streaming services{config.localTV ? ', TV' : ''} and watch region.</p>
+      <p>Manage your streaming services{pairing ? ', TV' : ''} and watch region.</p>
       <div className="preference-grid">
         <section>
           <div className="section-title">
@@ -83,7 +85,7 @@ export function Settings({
           </button>
         </section>
         <div className="preference-side">
-          {config.localTV && <LgSettings />}
+          {pairing && <LgSettings />}
           {!isTv && <TvConnectionTest />}
           <section>
             <h2>
@@ -104,7 +106,7 @@ export function Settings({
       {!failed && (
         <small className="autosave">
           <Check size={15} /> Preferences save {isTv ? 'on this TV' : 'in this browser'}.
-          {config.localTV && ' TV pairing stays on the host PC.'}
+          {pairing && ' TV pairing stays on the host PC.'}
         </small>
       )}
     </div>

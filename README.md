@@ -67,7 +67,7 @@ Open a title and select **Watch now** next to a provider to open that title on y
 
 Teleboom checks the title’s regional offers before showing links. In the US, opening a title in live mode can send its IMDb ID to [WatchHub](https://watchhub.strem.io/manifest.json) to find additional provider links. Enabling free services also allows links for Kanopy, Pluto TV and Tubi.
 
-On the local server, choose a service above the listings if several are available. **Watch on TV** sends a title identifier to the LG app when one is available. This is experimental on HBO MAX, Prime Video, Disney+ and Apple TV. **Open app on TV** launches the service so you can find the title with your remote. YouTube TV supports the app launch only. Pairing instructions are below.
+On the local server, choose a service above the listings if several are available. **Watch on TV** sends a title identifier to the LG app when one is available. This is experimental on HBO MAX, Prime Video, Disney+ and Apple TV. Apple TV titles and HBO MAX movies open to their page, where you press Play. **Open app on TV** launches the service so you can find the title with your remote. YouTube TV supports the app launch only. Pairing instructions are below.
 
 ## Watch on TV from your phone
 
@@ -89,9 +89,8 @@ For supported US Disney+ and HBO MAX series, choose a season and episode in the 
 
 The TV app is a full-screen Teleboom you control with the remote. It opens the copy running on your PC, so the PC must be on with **Start Teleboom.cmd** running. Updates on the PC appear on the TV without reinstalling. It needs webOS TV 22 or newer.
 
-1. [Pair the TV](#watch-netflix-on-an-lg-tv) in Teleboom Settings on the PC. The paired TV can then open its own streaming apps without scanning a code.
-2. Create a free [LG developer account](https://webostv.developer.lge.com/). On the TV, install **Developer Mode** from the LG app store, sign in, turn on **Dev Mode Status** and let the TV restart. Open the app again and turn on **Key Server**.
-3. On the PC, install LG’s command line tool and prepare the app.
+1. Create a free [LG developer account](https://webostv.developer.lge.com/). On the TV, install **Developer Mode** from the LG app store, sign in, turn on **Dev Mode Status** and let the TV restart. Open the app again and turn on **Key Server**.
+2. On the PC, install LG’s command line tool and prepare the app.
 
    ```sh
    npm install -g @webos-tools/cli
@@ -99,21 +98,23 @@ The TV app is a full-screen Teleboom you control with the remote. It opens the c
    ares-package dist-tv/app -o dist-tv
    ```
 
-4. Add the TV with its IP address, then enter the passphrase shown in the Developer Mode app.
+3. Add the TV with its IP address, then enter the passphrase shown in the Developer Mode app.
 
    ```sh
    ares-setup-device --add tv --info "host=<TV IP>" --info "port=9922" --info "username=prisoner"
    ares-novacom --device tv --getkey
    ```
 
-5. Install and open Teleboom.
+4. Install and open Teleboom.
 
    ```sh
    ares-install --device tv dist-tv/com.teleboom.tv_1.0.0_all.ipk
    ares-launch --device tv com.teleboom.tv
    ```
 
-LG’s Developer Mode expires after up to 1,000 hours, and the TV then removes the app. Open **Developer Mode** on the TV and choose **Extend** before then. If the PC’s address changes, repeat steps 3 and 5. Reserving the address in your router avoids this.
+LG’s Developer Mode expires after up to 1,000 hours, and the TV then removes the app. Open **Developer Mode** on the TV and choose **Extend** before then. If the PC’s address changes, repeat steps 2 and 4. Reserving the address in your router avoids this.
+
+The TV app opens streaming apps itself, so it doesn’t need pairing. [Pair the TV](#watch-netflix-on-an-lg-tv) only to control it from the PC or your phone.
 
 Subscriptions and the watchlist are saved separately on the TV. To preview the TV layout in a desktop browser, open Teleboom with `/?tv=1` and use the arrow keys, Enter and Escape. It lasts until you close the tab.
 

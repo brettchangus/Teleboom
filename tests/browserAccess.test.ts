@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import express from 'express'
 import { browserAccess } from '../server/browserAccess.ts'
 import { lgRouter } from '../server/lg.ts'
-import { launchPayload } from '../server/webos.ts'
+import { launchPayload } from '../src/tvApps.ts'
 
 test('home browsers require a code and can launch an episode without managing the TV', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'teleboom-home-'))

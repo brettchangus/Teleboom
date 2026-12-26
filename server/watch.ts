@@ -43,14 +43,17 @@ export function destination(
       break
     case 'tv.apple.com': {
       if (!appleId.test(id)) return
+      // The TV app opens a movie or show page from its full address with a country.
+      const page = (url: string): [string, WatchLink] => [
+        'apple-tv',
+        { url, tvTarget: url.replace(/\.com\/(?=show\/|movie\/)/, '.com/us/') },
+      ]
       if (type === 'tv' && path.includes('/episode/')) {
         const show = u.searchParams.get('showId')
-        if (show && appleId.test(show))
-          return ['apple-tv', { url: 'https://tv.apple.com/show/' + show, linkedEpisode: id }]
-        return ['apple-tv', { url, episode: true, tvTarget: id }]
+        if (show && appleId.test(show)) return page('https://tv.apple.com/show/' + show)
+        return ['apple-tv', { url, episode: true }]
       }
-      if (path.includes(type === 'tv' ? '/show/' : '/movie/'))
-        return ['apple-tv', { url, tvTarget: type === 'movie' ? id : undefined }]
+      if (path.includes(type === 'tv' ? '/show/' : '/movie/')) return page(url)
       break
     }
     case 'www.disneyplus.com':
@@ -80,7 +83,7 @@ export function destination(
           {
             url: 'https://play.hbomax.com/video/watch/' + id,
             episode: type === 'tv',
-            tvTarget: id,
+            tvTarget: 'video-' + id,
           },
         ]
       if (/\/(movie|show|series)\//.test(path))
@@ -88,8 +91,8 @@ export function destination(
           'hbo',
           {
             url: 'https://www.hbomax.com/' + (type === 'tv' ? 'show' : 'movie') + '/' + id,
-            // A show page is useful for listing episodes, but its ID cannot play a video.
-            tvTarget: type === 'movie' ? id : undefined,
+            // HBO MAX opens movie pages as shows too.
+            tvTarget: 'show-' + id,
           },
         ]
       break
@@ -174,39 +177,27 @@ export async function watchLinks(
     type === 'tv' &&
     wanted.has('hbo') &&
     links.homepage?.match(/^https?:\/\/www\.hbo\.com\/(?:content\/)?([a-z0-9-]+)\/?$/i)
-  const appleShow = type === 'tv' && wanted.has('apple-tv')
   const [hbo, sources] = await Promise.all([
     hboPage
       ? redirectedTitle('tv', 'hbo', 'https://www.hbo.com/' + hboPage[1], request)
       : undefined,
-    links.imdb && (appleShow || [...wanted].some((key) => !result[key]))
+    links.imdb && [...wanted].some((key) => !result[key])
       ? watchHub(type, links.imdb, request).catch(() => [])
       : [],
   ])
   if (hbo) result.hbo = hbo
   const matches = new Map<string, Map<string, WatchLink>>()
-  const appleEpisodes = new Set<string>()
   for (const source of sources) {
     if (!source) continue
     const match = destination(type, source.externalUrl, source.name ?? 'unknown')
     if (!match) continue
     const [key, link] = match
-    if (
-      appleShow &&
-      key === 'apple-tv' &&
-      link.linkedEpisode &&
-      (!result[key] || result[key]?.url.split('/').at(-1) === link.url.split('/').at(-1))
-    )
-      appleEpisodes.add(link.linkedEpisode)
     if (!wanted.has(key) || result[key]) continue
     const candidates = matches.get(key) ?? new Map<string, WatchLink>()
     candidates.set(link.url, link)
     matches.set(key, candidates)
   }
   for (const [key, links] of matches) if (links.size === 1) result[key] = [...links.values()][0]
-  if (result['apple-tv'] && appleShow) {
-    result['apple-tv'].linkedEpisode = appleEpisodes.size === 1 ? [...appleEpisodes][0] : undefined
-  }
   return result
 }
 

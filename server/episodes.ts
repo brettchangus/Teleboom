@@ -94,7 +94,7 @@ function hboEpisodes(page: Page, id: string, season: number) {
           !uuid.test(path[4])
         )
           continue
-        episodes.push({ number: ep.episodeNumber, title: ep.title?.full, tvTarget: path[4] })
+        episodes.push({ number: ep.episodeNumber, title: ep.title?.full, tvTarget: 'video-' + path[4] })
       }
     }
   }

@@ -90,7 +90,7 @@ test('HBO rejects episode links from other series and wrong episodes', async () 
     })
   })
   const result = await lookup('hbo', thrones, 2)
-  assert.deepEqual(result.episodes, [{ number: 1, title: 'The North Remembers', tvTarget: target }])
+  assert.deepEqual(result.episodes, [{ number: 1, title: 'The North Remembers', tvTarget: 'video-' + target }])
 })
 
 test('invalid domains, services and seasons do not trigger network requests, and failures can be retried', async () => {
