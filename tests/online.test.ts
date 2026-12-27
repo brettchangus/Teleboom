@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdir } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import test, { type TestContext } from 'node:test'
 import express, { type RequestHandler } from 'express'
@@ -6,6 +7,7 @@ import { accounts, type Identity, type Store } from '../server/accounts.ts'
 import { createSports, scheduleDates } from '../server/sports.ts'
 import { createStations } from '../server/stations.ts'
 import { newTvLink, readArrival } from '../src/account.ts'
+import { heroes } from '../src/heroes.ts'
 import type { LocalStation } from '../src/sports.ts'
 
 async function serve(t: TestContext, ...handlers: RequestHandler[]) {
@@ -28,11 +30,11 @@ const ann = { id: 'ann-id', email: 'ann@example.com' }
 
 async function accountSite(t: TestContext) {
   const { records, store } = memoryStore()
-  const state = { time: 0, inviteOnly: true, exists: true as boolean | undefined, lookups: 0 }
+  const state = { time: 0, inviteOnly: true, account: { name: undefined } as { name?: string } | null | undefined, googleName: undefined as string | undefined, lookups: 0 }
   const identity: Identity = {
     inviteOnly: async () => state.inviteOnly,
-    verify: async (token) => (token === 'ann-token' ? ann : undefined),
-    exists: async () => (state.lookups++, state.exists),
+    verify: async (token) => (token === 'ann-token' ? { ...ann, name: state.googleName } : undefined),
+    find: async () => (state.lookups++, state.account),
   }
   // A new copy each time, since Netlify can start several.
   const open = async () => {
@@ -91,10 +93,10 @@ test('online, a session lasts while the account exists', async (t) => {
     assert.match(set, /Max-Age=15552000/)
   }
   // Netlify being unavailable doesn't sign anyone out.
-  state.exists = undefined
+  state.account = undefined
   state.time += day
   assert.equal((await visit()).status, 200)
-  state.exists = false
+  state.account = null
   assert.equal((await visit()).status, 401)
   assert.equal(records.size, 0)
 })
@@ -159,15 +161,48 @@ test('an account keeps settings and a watchlist for every device', async (t) => 
     ['watchlist', title(3), 'movie/4'],
     ['watchlist', null, '__proto__'],
     ['email', 'bob@example.com'],
+    ['icon', '../secret'],
+    ['icon', 'constructor'],
+    ['name', 'x'.repeat(31)],
+    ['name', null],
   ]
   for (const [name, value, key] of wrong)
     assert.equal((await save(phone, cookie, name, value, key)).status, 400, name)
 
   // Deleting the account deletes what it kept.
-  state.exists = false
+  state.account = null
   state.time += 2 * 3_600_000
   assert.equal((await phone('GET', '/session/profile', { cookie })).status, 401)
   assert.ok(![...records.keys()].some((key) => key.startsWith('profile/')))
+})
+
+test('a profile starts with the first name from Google', async (t) => {
+  const { state, open } = await accountSite(t)
+  const profile = async (cookie: string) => (await (await open())('GET', '/session/profile', { cookie })).body
+  const signIn = async () => (await (await open())('POST', '/session', { token: 'ann-token' })).cookie
+  const save = async (cookie: string, name: string, value: string) =>
+    (await open())('PUT', '/session/profile', { cookie, body: { name, value } })
+  // Someone already signed in gets theirs at the next hourly check.
+  const cookie = await signIn()
+  assert.deepEqual(await profile(cookie), {})
+  state.account = { name: 'Ann Example' }
+  state.time += 2 * 3_600_000
+  assert.deepEqual(await profile(cookie), { name: 'Ann' })
+  // Their own choice is kept, even when it's blank.
+  state.googleName = 'Ann Example'
+  for (const name of ['Annie Lou', '']) {
+    await save(cookie, 'name', name)
+    await signIn()
+    state.time += 2 * 3_600_000
+    assert.deepEqual(await profile(cookie), { name })
+  }
+  await save(cookie, 'icon', 'space-captain')
+  assert.deepEqual(await profile(cookie), { name: '', icon: 'space-captain' })
+})
+
+test('every hero has a picture', async () => {
+  const files = await readdir(new URL('../public/heroes', import.meta.url))
+  assert.deepEqual(files.sort(), Object.keys(heroes).map((id) => id + '.svg').sort())
 })
 
 test('sign-in links are recognized', () => {

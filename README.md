@@ -173,11 +173,11 @@ Online, Teleboom works on your phone, computer and [LG TV](#install-the-app-on-a
 
 On the TV, type an email and password with the remote, or scan the QR code and approve the sign-in on a phone. Google sign-in needs the phone, because Google blocks it inside TV apps.
 
-Each device stays signed in for 180 days after it was last used. Sign out under **Settings → Account**. After you delete someone from **Identity**, their devices are signed out within about an hour. Sessions are kept in [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) with the person’s email and a hash of the device’s key.
+Each device stays signed in for 180 days after it was last used. Select your icon at the top of the page to change your first name, pick another icon or sign out. The name starts as the first name on your Google account, if you use one. After you delete someone from **Identity**, their devices are signed out within about an hour. Sessions are kept in [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) with the person’s email and a hash of the device’s key.
 
 Teleboom on a home PC doesn’t use accounts. An online copy without a TMDB token shows the sample catalog to anyone.
 
-Each account keeps its watchlist, subscriptions, country, ZIP code and station choices in Netlify Blobs, so they’re the same on every device. A device that’s already open gets changes from the others when you come back to it. Signing out clears them from that device. Deleting someone from **Identity** deletes them the next time one of their devices opens Teleboom.
+Each account keeps its first name, icon, watchlist, subscriptions, country, ZIP code and station choices in Netlify Blobs, so they’re the same on every device. A device that’s already open gets changes from the others when you come back to it. Signing out clears them from that device. Deleting someone from **Identity** deletes them the next time one of their devices opens Teleboom.
 
 The first Sports page after a quiet spell takes a few seconds longer when it needs station listings.
 

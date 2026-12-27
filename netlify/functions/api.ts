@@ -28,14 +28,14 @@ const identity: Identity = {
     const res = await ask('user', token)
     if (res.status >= 500) throw new Error('Identity user: ' + res.status)
     if (!res.ok) return
-    const { id, email } = await res.json()
-    return id && email ? { id, email } : undefined
+    const { id, email, user_metadata } = await res.json()
+    return id && email ? { id, email, name: user_metadata?.full_name } : undefined
   },
-  async exists(id) {
+  async find(id) {
     try {
-      return !!(await admin.getUser(id))
+      return await admin.getUser(id)
     } catch (error) {
-      if (error instanceof AuthError && error.status === 404) return false
+      if (error instanceof AuthError && error.status === 404) return null
       console.warn('Couldn’t check an account:', error instanceof Error ? error.message : error)
     }
   },

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import express, { Router, type Request, type RequestHandler, type Response } from 'express'
+import { firstName } from '../src/heroes.ts'
 import { changeProfile, type Profile } from './profile.ts'
 
 // Teleboom online is open to anyone who finds its address, so only invited
@@ -17,9 +18,10 @@ export type Store = {
 }
 export type Identity = {
   inviteOnly(): Promise<boolean>
-  verify(token: string): Promise<Person | undefined>
-  // Undefined when Netlify can't say.
-  exists(id: string): Promise<boolean | undefined>
+  // The name is the one on someone's Google account.
+  verify(token: string): Promise<(Person & { name?: string }) | undefined>
+  // Null when the account was removed, or undefined when Netlify can't say.
+  find(id: string): Promise<{ name?: string } | null | undefined>
 }
 
 const minute = 60_000
@@ -52,6 +54,17 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
     setCookie(res, token)
   }
 
+  const profileOf = async (person: Person) =>
+    ((await store.get('profile/' + person.id)) ?? {}) as Profile
+
+  // Start with the name from Google. After that it's theirs to change.
+  async function suggestName(person: Person, fullName?: string) {
+    const name = firstName(fullName)
+    if (!name) return
+    const profile = await profileOf(person)
+    if (profile.name === undefined) await store.set('profile/' + person.id, { ...profile, name })
+  }
+
   async function current(req: Request, res: Response): Promise<Person | undefined> {
     const token = tokenOf(req)
     if (!token) return
@@ -63,10 +76,11 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
     if (!session) return
     const age = now() - session.checked
     // People removed in Netlify are signed out within about an hour.
-    const exists = age > hour ? await identity.exists(session.id) : undefined
-    if (exists === false) await store.delete('profile/' + session.id)
-    if (exists === false || age > lifetime) return void (await store.delete(key))
-    if (exists) {
+    const account = age > hour ? await identity.find(session.id) : undefined
+    if (account === null) await store.delete('profile/' + session.id)
+    if (account === null || age > lifetime) return void (await store.delete(key))
+    if (account) {
+      await suggestName(session, account.name)
       await store.set(key, { ...session, checked: now() })
       setCookie(res, token)
     }
@@ -97,6 +111,7 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
       return void res.status(503).json({
         error: 'Set registration to Invite only in this site’s Netlify Identity settings, then try again.',
       })
+    await suggestName(person, person.name)
     await start(res, person)
     res.json({ email: person.email })
   })
@@ -110,9 +125,6 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
     }
     res.clearCookie(cookie, cookieOptions).json({})
   })
-
-  const profileOf = async (person: Person) =>
-    ((await store.get('profile/' + person.id)) ?? {}) as Profile
 
   router.get('/profile', async (req, res) => {
     const person = await current(req, res)

@@ -265,10 +265,9 @@ export function ApproveTv({ id, done }: { id: string; done: () => void }) {
   )
 }
 
-export function AccountCard() {
+export function SignOut() {
   const { data } = useData<{ email: string }>('session')
   const [error, setError] = useState('')
-  if (!data) return null
   async function leave() {
     try {
       await allSaved()
@@ -280,16 +279,12 @@ export function AccountCard() {
     }
   }
   return (
-    <section className="account">
-      <h2>Account</h2>
-      <p>{data.email}</p>
-      <button
-        className="outline"
-        onClick={leave}
-      >
+    <div className="sign-out">
+      {data && <p>Signed in as {data.email}</p>}
+      <button className="outline" onClick={leave}>
         Sign out {isTv ? 'on this TV' : 'on this device'}
       </button>
       {error && <p role="alert">{error}</p>}
-    </section>
+    </div>
   )
 }

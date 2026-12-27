@@ -109,7 +109,7 @@ nav {
 }
 .bar button {
   color: #c3c1ce;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -137,6 +137,24 @@ nav button[aria-current]:after {
 .bar .saved {
   margin-left: auto;
   color: #eeeef6;
+}
+.bar .me {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 34px;
+  color: #eeeef6;
+}
+.me img {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.me span {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hero {
   position: relative;
@@ -787,7 +805,8 @@ small,
   gap: 12px;
   margin-top: 24px;
 }
-.sign-in input {
+.sign-in input,
+.profile input {
   flex: none;
   width: 100%;
   height: 48px;
@@ -798,7 +817,8 @@ small,
   border: 1px solid var(--stroke);
   border-radius: 10px;
 }
-.sign-in input:focus {
+.sign-in input:focus,
+.profile input:focus {
   border-color: var(--accent);
 }
 .sign-in .action,
@@ -810,6 +830,45 @@ small,
   height: 48px;
   border-radius: 10px;
   font-size: 16px;
+}
+.profile label {
+  display: block;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.profile input {
+  margin-top: 8px;
+}
+.profile h3 {
+  margin: 22px 0 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.profile .action {
+  margin-top: 26px;
+}
+.heroes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+.heroes button {
+  padding: 0;
+  border-radius: 50%;
+}
+.heroes img {
+  display: block;
+  width: 100%;
+  border-radius: 50%;
+}
+.heroes button:hover {
+  box-shadow: 0 0 0 3px #ffffff40;
+}
+.heroes button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 3px #16151f,
+    0 0 0 6px var(--accent);
 }
 .text-button {
   padding: 8px;
@@ -825,7 +884,12 @@ small,
   font-size: 30px;
   letter-spacing: 0.14em;
 }
-.account p {
+.sign-out {
+  margin-top: 28px;
+  padding-top: 6px;
+  border-top: 1px solid var(--stroke);
+}
+.sign-out p {
   overflow-wrap: anywhere;
 }
 .spin {

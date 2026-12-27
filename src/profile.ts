@@ -3,6 +3,8 @@ import { reloaded, signedOut, useLocal } from './data.ts'
 // Signed-in people see the same watchlist and settings on every device. Each
 // device works from its own copy, which is replaced whenever Teleboom opens.
 const copies = {
+  name: 'teleboom.name',
+  icon: 'teleboom.icon',
   preferences: 'teleboom.preferences',
   mineOnly: 'teleboom.mineOnly',
   region: 'teleboom.region',

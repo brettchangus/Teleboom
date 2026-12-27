@@ -97,7 +97,7 @@ const controls = 'button:not(:disabled):not(.close):not(.hide-keyboard), input:n
 const strips = '.track, .filter-bar, .hero .genre-links'
 // What to select first on a page or in a window.
 const starts =
-  '.tv-options [aria-current], .tv-watch .action:not(:disabled), main .card .title-link, main .game button, main .service-control, .access input'
+  '.heroes [aria-pressed="true"], .tv-options [aria-current], .tv-watch .action:not(:disabled), main .card .title-link, main .game button, main .service-control, .access input'
 
 function visible(el: Element) {
   const box = el.getBoundingClientRect()

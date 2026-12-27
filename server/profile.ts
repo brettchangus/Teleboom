@@ -1,8 +1,11 @@
 import type { Title } from '../src/catalog.ts'
+import { isHero, maxName, type Hero } from '../src/heroes.ts'
 import { preferences, type Preferences } from '../src/services.ts'
 
 // What an account keeps for all of its devices.
 export type Profile = {
+  name?: string
+  icon?: Hero
   preferences?: Preferences
   mineOnly?: boolean
   region?: string
@@ -18,6 +21,9 @@ const object = (value: unknown): value is Record<string, unknown> =>
 export function changeProfile(profile: Profile, change: unknown): Profile | undefined {
   if (!object(change)) return
   const { name, key, value } = change
+  if (name === 'name')
+    return typeof value === 'string' && value.length <= maxName ? { ...profile, name: value.trim() } : undefined
+  if (name === 'icon') return isHero(value) ? { ...profile, icon: value } : undefined
   if (name === 'preferences') return object(value) ? { ...profile, preferences: preferences(value) } : undefined
   if (name === 'mineOnly') return typeof value === 'boolean' ? { ...profile, mineOnly: value } : undefined
   if (name === 'region')

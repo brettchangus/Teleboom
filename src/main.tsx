@@ -42,6 +42,7 @@ import {
 import { get, readLocal, signedOut, useData, useLocal, usePages } from './data.ts'
 import { readArrival, tvLink } from './account.ts'
 import { loadProfile, saveToAccount, unsaved, useSynced } from './profile.ts'
+import { Me } from './Me.tsx'
 import { ApproveTv, SignIn } from './SignIn.tsx'
 import { Settings } from './Settings.tsx'
 import { isTv, startRemote } from './tv.ts'
@@ -463,6 +464,7 @@ function App({ config }: { config: Config }) {
   const [opened, setOpened] = useState<Title[]>([])
   const open = (item: Title) => setOpened((list) => (isTv ? [...list, item] : [item]))
   const [about, showAbout] = useState(false)
+  const [profile, showProfile] = useState(false)
   const [stored, changePrefs, prefsFailed] = useSynced(
     'preferences',
     initialPreferences(readLocal('teleboom.services', null)),
@@ -526,6 +528,7 @@ function App({ config }: { config: Config }) {
     function back() {
       setOpened([])
       showAbout(false)
+      showProfile(false)
       setRoute(route())
     }
     window.addEventListener('popstate', back)
@@ -589,6 +592,7 @@ function App({ config }: { config: Config }) {
             <Gear size={20} />
             <span>Settings</span>
           </button>
+          {!config.localTV && !config.sample && <Me editing={profile} edit={showProfile} />}
         </div>
       </header>
       {(failed || prefsFailed || countryFailed || filterFailed) && (

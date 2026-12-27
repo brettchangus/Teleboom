@@ -209,6 +209,10 @@
 .tv-app .sign-in input {
   scroll-margin-top: 90px;
 }
+.tv-app .profile input {
+  scroll-margin-top: 110px;
+}
+.tv-app .profile input:focus,
 .tv-app .sign-in input:focus {
   box-shadow: 0 0 0 3px var(--accent);
 }
