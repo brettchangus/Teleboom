@@ -730,6 +730,13 @@ function App({ config }: { config: Config }) {
               <img width="100" src="/tmdb.svg" alt="TMDB" />
             </a>
             <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+            <p>
+              IMDb ratings: Information courtesy of IMDb (
+              <a href="https://www.imdb.com" target="_blank" rel="noreferrer">
+                https://www.imdb.com
+              </a>
+              ). Used with permission.
+            </p>
           </div>
         </Modal>
       )}

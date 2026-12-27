@@ -74,6 +74,8 @@ In **Settings**, select Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or A
 
 Open a title for its trailer, cast, synopsis and viewing options. **More like this** lists similar titles, with the ones on your subscriptions first. Select a cast member to see their other movies and shows. Trailers play from YouTube. Trailers and cast pages need live search. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
 
+Stars are TMDB user scores. A title’s details also show its **IMDb** rating, from the [ratings file](https://data.imdb.com/non-commercial-datasets/) IMDb publishes daily for personal, non-commercial use. The server downloads the file (about 9 MB) when you first open a title, then once a day while it’s running.
+
 ![Subscription switches, LG TV pairing and watch region in Settings](docs/settings.jpg)
 
 ## Watch now
@@ -191,6 +193,6 @@ Controlling the TV from a phone or computer needs Teleboom on a home PC, because
 
 Teleboom’s original source code is available under the [MIT License](LICENSE).
 
-Movie and TV metadata and artwork come from [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability is provided by [JustWatch](https://www.justwatch.com/) via TMDB.
+Movie and TV metadata and artwork come from [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb ratings: Information courtesy of IMDb (https://www.imdb.com). Used with permission. Streaming availability is provided by [JustWatch](https://www.justwatch.com/) via TMDB.
 
 The MIT license covers Teleboom’s own work. Third-party posters, backdrops, logos, trademarks and catalog data remain subject to their respective owners’ rights, including material in `public/art/`, `public/tmdb.svg`, `server/sample.json` and the screenshots. Review [TMDB’s attribution and licensing guidance](https://developer.themoviedb.org/docs/faq) before redistributing those assets or using the service commercially.

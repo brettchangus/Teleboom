@@ -14,6 +14,7 @@ import {
   type Medium,
 } from '../src/catalog.ts'
 import { isAward, isGenre, tmdbGenre } from '../src/genres.ts'
+import { createImdb } from './imdb.ts'
 import { awardFor, nominees } from './awards.ts'
 import { ApiError, createTmdb, rankSuggestions, suggestionLimit, type Query } from './tmdb.ts'
 import {
@@ -123,6 +124,7 @@ export function api(
   const lookup = createEpisodeLookup()
   const stations = createStations(localTV ? {} : { file: null })
   const games = createSports()
+  const imdb = createImdb()
   const watchCache = new Map<string, { expires: number; value: WatchLinks }>()
   async function links(
     type: Medium,
@@ -334,6 +336,18 @@ export function api(
         ? await live.similar(type as Medium, Number(id), region, prefs)
         : sampleSimilar(type as Medium, Number(id), prefs),
     )
+  })
+  router.get('/imdb/:type/:id', async (req, res) => {
+    const { type, id } = req.params
+    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
+      throw new ApiError(400, 'Invalid title.')
+    if (!live) return res.json(null)
+    const links = await live.titleLinks(type as Medium, Number(id))
+    try {
+      res.json(await imdb(links.imdb))
+    } catch {
+      throw new ApiError(502, 'IMDb ratings are temporarily unavailable.')
+    }
   })
   router.get('/title/:type/:id', async (req, res) => {
     const { type, id } = req.params

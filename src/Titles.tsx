@@ -37,6 +37,9 @@ import {
 import { WatchOnTv } from './LgTv.tsx'
 import { isTv, opensApps } from './tv.ts'
 
+// From server/imdb.ts.
+type ImdbRating = { url: string; rating: number; votes: number }
+
 type Library = {
   mineOnly: boolean
   prefs: Preferences
@@ -91,7 +94,38 @@ function Save({ item }: { item: Title }) {
   )
 }
 
-export function Meta({ item, minYear }: { item: Title; minYear?: number }) {
+function Imdb({ url, rating, votes }: ImdbRating) {
+  const text = (
+    <>
+      <b>IMDb</b> {rating.toFixed(1)}
+    </>
+  )
+  // The TV app has no browser to open links in.
+  if (isTv) return <span className="rating">{text}</span>
+  return (
+    <span className="rating">
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        title={votes.toLocaleString('en-US') + ' IMDb votes'}
+      >
+        {text}
+      </a>
+    </span>
+  )
+}
+
+export function Meta({
+  item,
+  minYear,
+  imdb,
+}: {
+  item: Title
+  minYear?: number
+  // Set in the details window, which names the source of each rating.
+  imdb?: ImdbRating | null
+}) {
   const seasonYear = item.latestSeasonDate?.slice(0, 4)
   const matchedSeason = minYear && seasonYear && Number(item.year ?? 0) < minYear
   return (
@@ -100,8 +134,10 @@ export function Meta({ item, minYear }: { item: Title; minYear?: number }) {
         <span className="rating">
           <Star size={13} fill="currentColor" />
           {item.rating.toFixed(1)}
+          {imdb && ' TMDB'}
         </span>
       )}
+      {imdb && <Imdb {...imdb} />}
       {matchedSeason ? (
         <span title={item.year ? 'Series premiere in ' + item.year : undefined}>
           {seasonYear} season
@@ -317,6 +353,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
   const { region, sample, params, localTV, openPerson } = useContext(LibraryContext)
   const [playing, play] = useState(false)
   const { data, error, retry } = useData<Details>('title/' + key(item) + '?' + params)
+  const { data: imdb } = useData<ImdbRating | null>('imdb/' + key(item) + '?region=' + region)
   const available = data?.offers.some(watchProvider)
   const {
     data: links,
@@ -360,7 +397,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
           </div>
         </div>
         <div className="facts">
-          <Meta item={title} />
+          <Meta item={title} imdb={imdb} />
           {title.contentRating && (
             <strong className="certification" title="US content rating">
               {title.contentRating}
