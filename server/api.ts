@@ -5,7 +5,7 @@ import {
   freeFirst,
   hasReleased,
   matchesLimits,
-  rankGenre,
+  rankTitles,
   releaseYears,
   searchOrder,
   ratings,
@@ -94,7 +94,7 @@ function sampleCatalog({
     .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     .filter((t) => !free || matchesCollection(t, collection))
   const items = genre
-    ? rankGenre(matches)
+    ? rankTitles(matches)
     : query
       ? searchOrder(matches, query)
       : free && !award

@@ -3,7 +3,7 @@ import {
   freeFirst,
   hasReleased,
   matchesLimits,
-  rankGenre,
+  rankTitles,
   searchOrder,
   words,
   key,
@@ -580,7 +580,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     }
     const filtered = free ? items.filter((t) => matchesCollection(t, collection)) : items
     const ranked = genre
-      ? rankGenre(filtered)
+      ? rankTitles(filtered)
       : query
         ? searchOrder(filtered, query)
         : free

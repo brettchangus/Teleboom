@@ -20,7 +20,7 @@ import './tv.css'
 import {
   freeFirst,
   matchesLimits,
-  rankGenre,
+  rankTitles,
   searchOrder,
   key,
   type Config,
@@ -69,15 +69,6 @@ const tabIcons = { discover: <Compass />, movie: <Clapperboard />, tv: <Tv />, s
 type View = keyof typeof nav | 'search' | 'person' | Genre | Award
 // A genre or award opened from Movies or TV Shows stays in that tab.
 type Navigate = (view: View, query?: string, tab?: Medium) => void
-const feature: Title = {
-  type: 'movie',
-  id: 335984,
-  title: 'Blade Runner 2049',
-  overview: '',
-  offers: [],
-  link: '',
-  backdrop: '/art/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg',
-}
 type Route = { query: string; view: View; tab?: Medium; person?: string; sport?: Sport }
 function route(): Route {
   const params = new URLSearchParams(location.search)
@@ -122,10 +113,35 @@ function GenrePills({ view, tab, go }: { view: View; tab?: Medium; go: Navigate 
   )
 }
 
-function Hero({ go }: { go: Navigate }) {
+// Shows the current trending titles one after another behind the search box.
+function Hero({ go, trending }: { go: Navigate; trending: Title[] }) {
   const { open, hasOptions } = useContext(LibraryContext)
+  const titles = trending.filter((t) => t.backdrop).slice(0, 8)
+  const [turn, setTurn] = useState(0)
+  const at = (turn: number): Title | undefined => titles[turn % titles.length]
+  const title = at(turn)
+  const next = at(turn + 1)?.backdrop
+  const held = useRef(false)
+  useEffect(() => {
+    if (!next || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const image = new Image()
+    image.src = next
+    const timer = setInterval(() => {
+      // Wait for a slow picture, and don't swap a title someone is about to open.
+      if (image.complete && !held.current && !document.hidden) setTurn((turn) => turn + 1)
+    }, 10_000)
+    return () => clearInterval(timer)
+  }, [next])
+  const art = titles.length > 1 && turn ? [at(turn - 1)!, title!] : title ? [title] : []
   return (
     <section className="hero">
+      {art.map((t) => (
+        <div
+          key={key(t)}
+          className={t === title ? 'hero-art' : 'hero-art leaving'}
+          style={{ backgroundImage: `url("${t.backdrop}")` }}
+        />
+      ))}
       <div className="wrap">
         <h1>
           Find where to <span>watch.</span>
@@ -144,9 +160,18 @@ function Hero({ go }: { go: Navigate }) {
         </p>
         <SearchBox query="" onSearch={(term) => go('search', term)} />
         <GenrePills view="discover" go={go} />
-        <button className="feature" onClick={() => open(feature)}>
-          <Info size={15} /> {feature.title}
-        </button>
+        {title && (
+          <button
+            className="feature"
+            onClick={() => open(title)}
+            onPointerEnter={() => (held.current = true)}
+            onPointerLeave={() => (held.current = false)}
+            onFocus={() => (held.current = true)}
+            onBlur={() => (held.current = false)}
+          >
+            <Info size={15} /> {title.title}
+          </button>
+        )}
       </div>
     </section>
   )
@@ -157,7 +182,7 @@ function Home({ go }: { go: Navigate }) {
   const trending = useData<Results>('catalog?' + params)
   return (
     <>
-      <Hero go={go} />
+      <Hero go={go} trending={trending.data?.items ?? []} />
       <div className="wrap shelves">
         {trending.error ? (
           <Failure error={trending.error} retry={trending.retry} />
@@ -357,8 +382,8 @@ function Browse({
         : view === 'person'
           ? (actor.data?.name ?? '')
           : nav[view]
-  const sort = isGenre(view)
-    ? rankGenre
+  const sort = isGenre(view) || view === tab
+    ? rankTitles
     : query
       ? (items: Title[]) => searchOrder(items, query)
       : free && !isAward(view)
@@ -406,9 +431,8 @@ function Browse({
           </button>
         )}
       </div>
-      {tab && !isTv && <GenrePills view={view} tab={tab} go={go} />}
       <TitleFilters limits={limits} change={changeLimits} note={filterNote} medium={tab}>
-        {tab && isTv && <GenrePills view={view} tab={tab} go={go} />}
+        {tab && <GenrePills view={view} tab={tab} go={go} />}
         {showTypes &&
           (['all', 'movie', 'tv'] as const).map((t) => (
             <button key={t} aria-pressed={type === t} onClick={() => selectType(t)}>

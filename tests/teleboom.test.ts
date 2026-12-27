@@ -12,7 +12,7 @@ import {
   merge,
   offerGroups,
   posterTag,
-  rankGenre,
+  rankTitles,
   searchOrder,
   type Kind,
   type Title,
@@ -516,13 +516,13 @@ test('genre scoring rewards each signal and discounts ratings based on few votes
   const base = { ...convert({ id: 1 }, 'movie', 'US'), rating: 7, voteCount: 1000, popularity: 100 }
   for (const change of [{ rating: 8 }, { voteCount: 3000 }, { popularity: 150 }]) {
     const better = { ...base, ...change, id: 2 }
-    assert.deepEqual(rankGenre([base, better]).map(key), ['movie/2', 'movie/1'])
+    assert.deepEqual(rankTitles([base, better]).map(key), ['movie/2', 'movie/1'])
   }
   const unproven = { ...base, id: 3, voteCount: 1, rating: 10, popularity: 120 }
   const popular = { ...base, id: 4, rating: 4, popularity: 180 }
   const nextPage = { ...base, id: 5, rating: 9, voteCount: 5000, popularity: 90 }
   const combined = merge([base, unproven, popular], [nextPage])
-  assert.deepEqual(rankGenre(combined).map(key), ['movie/5', 'movie/1', 'movie/4', 'movie/3'])
+  assert.deepEqual(rankTitles(combined).map(key), ['movie/5', 'movie/1', 'movie/4', 'movie/3'])
 })
 
 test('genre discovery ranks released titles across media and skips undated and future releases', async () => {
@@ -667,7 +667,7 @@ test('sample API supports search, filtering, pagination, detail pages and input 
   ]) {
     const results = await catalog('genre=' + genre)
     const expected = sample.filter((item) => item.genres.includes(item.type === 'movie' ? movie : tv))
-    assert.deepEqual(results.items.map(key), rankGenre(expected as Results['items']).map(key))
+    assert.deepEqual(results.items.map(key), rankTitles(expected as Results['items']).map(key))
   }
   const crime = await catalog('genre=crime&type=tv&free=true&collection=mine&subscriptions=netflix')
   assert.deepEqual(

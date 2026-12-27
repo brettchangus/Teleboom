@@ -150,7 +150,7 @@ export function matchesLimits(
   return recent(item.releaseDate) || (item.type === 'tv' && recent(item.latestSeasonDate))
 }
 
-function genreScore({ popularity = 0, rating = 0, voteCount = 0 }: Title) {
+function titleScore({ popularity = 0, rating = 0, voteCount = 0 }: Title) {
   // Start with 100 votes at 6/10 so a few perfect scores can't dominate.
   const adjustedRating = (rating * voteCount + 6 * 100) / (voteCount + 100)
   // Diminishing returns keep blockbuster counts from swamping the rating.
@@ -158,8 +158,8 @@ function genreScore({ popularity = 0, rating = 0, voteCount = 0 }: Title) {
   const votes = voteCount / (voteCount + 2000)
   return 0.4 * interest + 0.4 * (adjustedRating / 10) + 0.2 * votes
 }
-export function rankGenre(items: Title[]) {
-  return items.toSorted((a, b) => genreScore(b) - genreScore(a))
+export function rankTitles(items: Title[]) {
+  return items.toSorted((a, b) => titleScore(b) - titleScore(a))
 }
 export function merge(previous: Title[], next: Title[]) {
   return [...new Map([...previous, ...next].map((t) => [key(t), t])).values()]

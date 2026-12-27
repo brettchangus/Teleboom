@@ -162,16 +162,31 @@ nav button[aria-current]:after {
   background: #110f1c;
   z-index: 2;
 }
-.hero:before,
+.hero-art,
 .hero:after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
 }
-.hero:before {
-  background: url(/art/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg) no-repeat right -8vw top 26%;
+.hero-art {
+  background: no-repeat right -8vw top 26%;
   background-size: max(74vw, 850px) auto;
+  animation: appear 1.2s;
+}
+.hero-art.leaving {
+  opacity: 0;
+  animation-name: vanish;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vanish {
+  from {
+    opacity: 1;
+  }
 }
 .hero:after {
   background:
@@ -179,7 +194,7 @@ nav button[aria-current]:after {
     linear-gradient(
       90deg,
       #100f1b 0%,
-      #110e1c 30%,
+      #110e1c 35%,
       #110f20ed 38%,
       #1610269c 50%,
       #180f290a 70%,
@@ -633,7 +648,7 @@ footer button {
 .hero .genre-links {
   margin-top: 15px;
 }
-.browse .genre-links {
+.browse > .genre-links {
   margin-bottom: 11px;
 }
 .browse h1 {
@@ -686,6 +701,17 @@ footer button {
 .outline {
   font-size: 14px;
   padding: 8px 18px;
+}
+.genre-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+}
+.filters .genre-row button {
+  flex: none;
+  font-size: 13px;
+  padding: 6px 14px;
 }
 small,
 .hint {
@@ -1109,7 +1135,7 @@ select {
   .brand {
     margin-right: 4px;
   }
-  .hero:before {
+  .hero-art {
     background-position: left 36vw top 22%;
   }
   [role='search'] {
@@ -1127,7 +1153,7 @@ select {
     width: 48%;
     max-width: 400px;
   }
-  .hero:before {
+  .hero-art {
     background-position: left 32vw center;
   }
   .hero:after {
@@ -1141,7 +1167,8 @@ select {
   .genre-links {
     gap: 7px;
   }
-  .genre-links button {
+  .genre-links button,
+  .filters .genre-row button {
     padding: 6px 10px;
   }
   .feature {
@@ -1172,7 +1199,7 @@ select {
   .hero h1 {
     font-size: 5.5vw;
   }
-  .hero:before {
+  .hero-art {
     background-size: 100vw;
     background-position: left 33vw center;
   }
@@ -1206,7 +1233,7 @@ select {
   .hero .wrap {
     padding: 95px 0 46px;
   }
-  .hero:before {
+  .hero-art {
     mask-image: linear-gradient(black 42%, transparent 70%);
     background-size: 125vw auto;
     background-position: left 20vw top -10vw;
@@ -1248,7 +1275,8 @@ select {
   .hero .genre-links {
     margin-top: 10px;
   }
-  .genre-links {
+  .hero .genre-links,
+  .browse > .genre-links {
     margin-right: -5vw;
     padding-right: 5vw;
   }
@@ -1367,7 +1395,7 @@ select {
   .hero .wrap {
     padding-top: 117px;
   }
-  .hero:before {
+  .hero-art {
     background-size: 146vw auto;
     background-position: left 8vw top -11vw;
   }
@@ -1383,7 +1411,8 @@ select {
     width: 88%;
     font-size: 15px;
   }
-  .genre-links button {
+  .genre-links button,
+  .filters .genre-row button {
     font-size: 12px;
   }
   .meta {
@@ -1917,6 +1946,9 @@ button.game-service:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .hero-art {
+    animation: none;
+  }
   * {
     transition: none !important;
     scroll-behavior: auto !important;

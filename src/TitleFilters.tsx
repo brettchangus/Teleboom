@@ -69,21 +69,34 @@ export function TitleFilters({
   const year = (minYear?: number) => change({ ...limits, minYear })
   const rating = (minRating?: number) => change({ ...limits, minRating })
   const runtime = (maxRuntime?: number) => change({ ...limits, maxRuntime })
+  const toggle = (
+    <button
+      className="filter-toggle"
+      aria-expanded={expanded}
+      aria-controls={id}
+      onClick={() => setExpanded(!expanded)}
+    >
+      <SlidersHorizontal size={16} /> Filters
+      {count > 0 && (
+        <span aria-label={count === 1 ? '1 active filter' : count + ' active filters'}>{count}</span>
+      )}
+    </button>
+  )
   return (
     <div className="filters">
       <div className="filter-bar">
-        {children}
-        <button
-          className="filter-toggle"
-          aria-expanded={expanded}
-          aria-controls={id}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <SlidersHorizontal size={16} /> Filters
-          {count > 0 && (
-            <span aria-label={count === 1 ? '1 active filter' : count + ' active filters'}>{count}</span>
-          )}
-        </button>
+        {medium ? (
+          // Filters stays in view while the genres beside it scroll.
+          <div className="genre-row">
+            {children}
+            {toggle}
+          </div>
+        ) : (
+          <>
+            {children}
+            {toggle}
+          </>
+        )}
         {count > 0 && (
           <div className="active-limits">
             {minYear && (

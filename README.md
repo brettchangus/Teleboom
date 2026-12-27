@@ -37,7 +37,8 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 ## Find something to watch
 
 - **Search** suggests titles as you type. Clear the search to return to the page you were browsing.
-- **Discover**, **Movies** and **TV Shows** offer popular titles by genre. Select a genre again in Movies or TV Shows to clear it. Ranking considers popularity, rating and vote count.
+- The **Discover** banner rotates through the titles trending now.
+- **Discover**, **Movies** and **TV Shows** offer popular titles by genre. Select a genre again in Movies or TV Shows to clear it. Genre pages, Movies and TV Shows are ranked by popularity, rating and vote count.
 - **Halloween** appears with the genres in October, and **Christmas** from November 15 through January 1.
 - **Oscars** and **Emmys** list nominees, newest first, and label the winners. Movies has Oscars and TV Shows has Emmys. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).
 - **Filters** set a minimum release year and viewer rating, and a maximum movie length. Movie length doesn’t affect TV shows. Returning series also qualify by the premiere date of their latest season. You can select multiple US content rating groups, such as PG-13 / TV-14 and R / TV-MA.

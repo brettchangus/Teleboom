@@ -162,6 +162,7 @@
 .tv-app .filter-bar > * {
   flex: none;
 }
+.tv-app .genre-row,
 .tv-app .filter-bar .genre-links {
   display: contents;
 }
@@ -172,7 +173,7 @@
 .tv-app .filter-bar button:focus {
   outline-offset: 1px;
 }
-.tv-app .hero:before {
+.tv-app .hero-art {
   background-position: right -4vw top 26%;
   background-size: 50vw auto;
 }
