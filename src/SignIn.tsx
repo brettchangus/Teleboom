@@ -17,6 +17,7 @@ import {
   type Arrival,
 } from './account.ts'
 import { useData } from './data.ts'
+import { allSaved, forgetProfile } from './profile.ts'
 import { Loading } from './Titles.tsx'
 import { Qr } from './Qr.tsx'
 import { isTv } from './tv.ts'
@@ -268,13 +269,23 @@ export function AccountCard() {
   const { data } = useData<{ email: string }>('session')
   const [error, setError] = useState('')
   if (!data) return null
+  async function leave() {
+    try {
+      await allSaved()
+      await signOut()
+      forgetProfile()
+      location.assign('/')
+    } catch (e) {
+      setError(text(e))
+    }
+  }
   return (
     <section className="account">
       <h2>Account</h2>
       <p>{data.email}</p>
       <button
         className="outline"
-        onClick={() => signOut().then(() => location.assign('/'), (e) => setError(text(e)))}
+        onClick={leave}
       >
         Sign out {isTv ? 'on this TV' : 'on this device'}
       </button>

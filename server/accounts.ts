@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import express, { Router, type Request, type RequestHandler, type Response } from 'express'
+import { changeProfile, type Profile } from './profile.ts'
 
 // Teleboom online is open to anyone who finds its address, so only invited
 // people can use it. Netlify Identity checks who they are, then each device
@@ -63,6 +64,7 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
     const age = now() - session.checked
     // People removed in Netlify are signed out within about an hour.
     const exists = age > hour ? await identity.exists(session.id) : undefined
+    if (exists === false) await store.delete('profile/' + session.id)
     if (exists === false || age > lifetime) return void (await store.delete(key))
     if (exists) {
       await store.set(key, { ...session, checked: now() })
@@ -79,7 +81,7 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
     if (req.method !== 'GET' && req.get('X-Teleboom') !== 'account')
       return void res.status(403).json({ error: 'This request isn’t allowed.' })
     next()
-  }, express.json({ limit: '2kb' }))
+  }, express.json({ limit: '16kb' }))
 
   router.get('/', async (req, res) => {
     const person = await current(req, res)
@@ -107,6 +109,24 @@ export function accounts(store: Store, identity: Identity, now = Date.now) {
       await store.delete(key)
     }
     res.clearCookie(cookie, cookieOptions).json({})
+  })
+
+  const profileOf = async (person: Person) =>
+    ((await store.get('profile/' + person.id)) ?? {}) as Profile
+
+  router.get('/profile', async (req, res) => {
+    const person = await current(req, res)
+    if (person) res.json(await profileOf(person))
+    else res.status(401).json({ error: 'Sign in to use Teleboom.' })
+  })
+
+  router.put('/profile', async (req, res) => {
+    const person = await current(req, res)
+    if (!person) return void res.status(401).json({ error: 'Sign in to use Teleboom.' })
+    const profile = changeProfile(await profileOf(person), req.body)
+    if (!profile) return void res.status(400).json({ error: 'That change couldn’t be saved.' })
+    await store.set('profile/' + person.id, profile)
+    res.json({})
   })
 
   // A TV makes up a secret and shows its hash as a QR code. A signed-in phone

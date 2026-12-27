@@ -42,7 +42,7 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 - **Oscars** and **Emmys** list nominees, newest first, and label the winners. Movies has Oscars and TV Shows has Emmys. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).
 - **Filters** set a minimum release year and viewer rating, and a maximum movie length. Movie length doesn’t affect TV shows. Returning series also qualify by the premiere date of their latest season. You can select multiple US content rating groups, such as PG-13 / TV-14 and R / TV-MA.
 - **Sports** shows which service has each live and upcoming NFL, NBA, MLB, NHL and college game for the next seven days. Select a sport to see only its games. With **My Subscriptions** off, NFL, NBA, MLB and NHL games without a national channel appear too.
-- **Watchlist** saves titles in this browser. The watchlist, preferences and saved Netflix links are local to the browser and site address.
+- **Watchlist** saves titles in this browser. The watchlist, preferences and saved Netflix links are local to the browser and site address. When Teleboom is [online](#deploy-on-netlify), your account keeps the watchlist and preferences for all your devices.
 
 <p align="center">
   <img src="docs/mobile.jpg" alt="Popular crime titles and filters on a phone" width="36%">
@@ -53,7 +53,7 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 
 Games, scores and channels come from ESPN’s public scoreboards, which need no key but are undocumented and may change. Scores refresh every 30 seconds while the page is open. Teleboom matches US national channels to the services that include them, using the list in [src/sports.ts](src/sports.ts). Update that list if a service gains or loses a channel. YouTube TV means its base plan, and TNT, TBS and truTV games on HBO MAX need its Standard or Premium plan. League passes, NFL Sunday Ticket, MLB Network and team channels are left out.
 
-ABC, CBS, Fox and NBC split some games between their local stations, such as Sunday afternoon NFL games. To see the ones you get, enter your ZIP code under **Settings → Location** on any device. Teleboom picks the nearest station for each network, and you can change any that don’t match YouTube TV. The ZIP code is saved in `~/.teleboom/stations.json` on the PC, or on each device when Teleboom is [online](#deploy-on-netlify), and is never sent to another service.
+ABC, CBS, Fox and NBC split some games between their local stations, such as Sunday afternoon NFL games. To see the ones you get, enter your ZIP code under **Settings → Location** on any device. Teleboom picks the nearest station for each network, and you can change any that don’t match YouTube TV. The ZIP code is saved in `~/.teleboom/stations.json` on the PC, or with your account when Teleboom is [online](#deploy-on-netlify), and is never sent to another service.
 
 Station listings come from [epgshare01](https://epgshare01.online/), a free community guide that covers about the next three days. It’s about 60 MB, so Teleboom reads it only when games are split, checks for a new copy at most every three hours, and keeps only your stations’ games. An online copy may read it again after a quiet spell. **Your local game** lists the possible games when there’s no ZIP code, your station isn’t in the guide or its listing isn’t out yet. Stations and ZIP code locations are saved in `server/stations.json`, built from Wikipedia and US Census data. Run `npm run stations` to rebuild it when stations change networks.
 
@@ -129,7 +129,7 @@ LG’s Developer Mode expires after up to 1,000 hours, and the TV then removes t
 
 The TV app opens streaming apps itself, so it doesn’t need pairing. [Pair the TV](#watch-netflix-on-an-lg-tv) only to control it from the PC or your phone.
 
-Subscriptions and the watchlist are saved separately on the TV. To preview the TV layout in a desktop browser, open Teleboom with `/?tv=1` and use the arrow keys, Enter and Escape. It lasts until you close the tab.
+With Teleboom on a PC, subscriptions and the watchlist are saved separately on the TV. To preview the TV layout in a desktop browser, open Teleboom with `/?tv=1` and use the arrow keys, Enter and Escape. It lasts until you close the tab.
 
 ## Update the award lists
 
@@ -190,7 +190,9 @@ Each device stays signed in for 180 days after it was last used. Sign out under 
 
 Teleboom on a home PC doesn’t use accounts. An online copy without a TMDB token shows the sample catalog to anyone.
 
-Each device keeps its own ZIP code and sends it only with sports and station requests. The site never stores it. The first Sports page after a quiet spell takes a few seconds longer when it needs station listings.
+Each account keeps its watchlist, subscriptions, country, ZIP code and station choices in Netlify Blobs, so they’re the same on every device. A device that’s already open gets changes from the others when you come back to it. Signing out clears them from that device. Deleting someone from **Identity** deletes them the next time one of their devices opens Teleboom.
+
+The first Sports page after a quiet spell takes a few seconds longer when it needs station listings.
 
 Controlling the TV from a phone or computer needs Teleboom on a home PC, because a website can’t reach your TV. The TV app opens streaming apps itself.
 

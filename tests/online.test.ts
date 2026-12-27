@@ -122,6 +122,54 @@ test('a phone signs in the TV that made the QR code', async (t) => {
   assert.ok(![...records.keys()].some((key) => key.startsWith('tv/')))
 })
 
+test('an account keeps settings and a watchlist for every device', async (t) => {
+  const { records, state, open } = await accountSite(t)
+  const phone = await open()
+  const tv = await open()
+  const { cookie } = await phone('POST', '/session', { token: 'ann-token' })
+  const { cookie: tvCookie } = await tv('POST', '/session', { token: 'ann-token' })
+  const save = (call: typeof phone, cookie: string, name: string, value: unknown, key?: string) =>
+    call('PUT', '/session/profile', { cookie, body: { name, value, key } })
+  const title = (id: number) => ({ type: 'movie', id, title: 'Film ' + id, overview: '', offers: [{}], link: 'x' })
+
+  assert.equal((await tv('GET', '/session/profile')).status, 401)
+  assert.equal((await save(tv, '', 'region', 'CA')).status, 401)
+  assert.deepEqual((await tv('GET', '/session/profile', { cookie: tvCookie })).body, {})
+  await save(phone, cookie, 'preferences', { subscriptions: ['netflix', 'nope'], includeFree: true })
+  await save(phone, cookie, 'mineOnly', false)
+  await save(phone, cookie, 'place', { zip: '10001', picks: { CBS: 'WCBS-DT', bad: 1 } })
+  // Each device adds its own title without seeing the other's.
+  await save(phone, cookie, 'watchlist', title(1), 'movie/1')
+  await save(tv, tvCookie, 'watchlist', title(2), 'movie/2')
+  await save(tv, tvCookie, 'region', 'CA')
+  const { body } = await phone('GET', '/session/profile', { cookie })
+  assert.deepEqual(body.preferences, { subscriptions: ['netflix'], includeFree: true })
+  assert.deepEqual([body.mineOnly, body.region], [false, 'CA'])
+  assert.deepEqual(body.place, { zip: '10001', picks: { CBS: 'WCBS-DT' } })
+  assert.deepEqual(body.watchlist, [2, 1].map((id) => ({ ...title(id), offers: [], link: '' })))
+
+  await save(tv, tvCookie, 'watchlist', null, 'movie/1')
+  await save(tv, tvCookie, 'place', null)
+  const later = (await phone('GET', '/session/profile', { cookie })).body
+  assert.deepEqual([later.watchlist.length, later.place], [1, undefined])
+  const wrong: [string, unknown, string?][] = [
+    ['region', 'Canada'],
+    ['mineOnly', 'yes'],
+    ['place', { zip: '123' }],
+    ['watchlist', title(3), 'movie/4'],
+    ['watchlist', null, '__proto__'],
+    ['email', 'bob@example.com'],
+  ]
+  for (const [name, value, key] of wrong)
+    assert.equal((await save(phone, cookie, name, value, key)).status, 400, name)
+
+  // Deleting the account deletes what it kept.
+  state.exists = false
+  state.time += 2 * 3_600_000
+  assert.equal((await phone('GET', '/session/profile', { cookie })).status, 401)
+  assert.ok(![...records.keys()].some((key) => key.startsWith('profile/')))
+})
+
 test('sign-in links are recognized', () => {
   assert.deepEqual(readArrival('#access_token=a.b&expires_in=3600'), { type: 'token', token: 'a.b' })
   assert.deepEqual(readArrival('#invite_token=abc'), { type: 'invite', token: 'abc' })

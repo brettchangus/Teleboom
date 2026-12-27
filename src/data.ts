@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { merge, type Results, type Title } from './catalog.ts'
 
-// Teleboom online keeps this on each device. On a home PC it's never set.
+// Teleboom online sends this with sports requests. On a home PC it's never set.
 export const placeKey = 'teleboom.place'
 export type Place = { zip: string; picks: Record<string, string> }
 
 // Sent when this device's sign-in has ended.
 export const signedOut = 'teleboom:signed-out'
+
+// Sent when an account's settings replace the ones on this device.
+export const reloaded = 'teleboom:reloaded'
 
 export class RequestError extends Error {
   status: number
@@ -85,6 +88,11 @@ export function readLocal<T>(name: string, initial: T): T {
 export function useLocal<T>(name: string, initial: T) {
   const [value, set] = useState<T>(() => readLocal(name, initial))
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const reload = () => set(readLocal(name, initial))
+    window.addEventListener(reloaded, reload)
+    return () => window.removeEventListener(reloaded, reload)
+  }, [name])
   useEffect(() => {
     try {
       localStorage.setItem(name, JSON.stringify(value))

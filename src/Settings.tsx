@@ -30,6 +30,7 @@ export function Settings({
   const selected = prefs.subscriptions
   // The TV app opens apps itself, so there's nothing to pair.
   const pairing = config.localTV && !opensApps
+  const account = !config.localTV && !config.sample
   return (
     <div className="wrap preference-page">
       <button className="return" onClick={back}>
@@ -101,15 +102,15 @@ export function Settings({
               change={setRegion}
               options={config.regions.map((r) => ({ value: r.code, label: r.name }))}
             />
-            {region === 'US' && <LocalChannels onPc={config.localTV} />}
+            {region === 'US' && <LocalChannels onPc={config.localTV} account={account} />}
           </section>
-          {!config.localTV && !config.sample && <AccountCard />}
+          {account && <AccountCard />}
           {!isTv && <TvConnectionTest />}
         </div>
       </div>
       {!failed && (
         <small className="autosave">
-          <Check size={15} /> Preferences save {isTv ? 'on this TV' : 'in this browser'}.
+          <Check size={15} /> Preferences save {account ? 'to your account' : isTv ? 'on this TV' : 'in this browser'}.
           {pairing && ' TV pairing stays on the host PC.'}
         </small>
       )}

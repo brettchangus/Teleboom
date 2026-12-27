@@ -1,19 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { Choice } from './Choice.tsx'
 import { get, placeKey, readLocal, useData, type Place } from './data.ts'
+import { saveToAccount } from './profile.ts'
 import type { LocalStation } from './sports.ts'
 import { isTv } from './tv.ts'
 
-// Teleboom online has nowhere private to keep a ZIP code, so the device does.
-async function saveHere({ zip, network, id }: Change) {
+// Online, the device sends its ZIP code with each request and the account keeps it.
+async function saveOnline({ zip, network, id }: Change) {
   if (zip === '') {
     localStorage.removeItem(placeKey)
+    saveToAccount('place', null)
     return []
   }
   const old = readLocal<Place>(placeKey, { zip: '', picks: {} })
   const place = zip ? { zip, picks: {} } : { ...old, picks: { ...old.picks, [network!]: id! } }
   const stations = await get<LocalStation[]>('stations', undefined, place)
   localStorage.setItem(placeKey, JSON.stringify(place))
+  saveToAccount('place', place)
   return stations
 }
 
@@ -30,7 +33,7 @@ async function saveOnPc(change: Change): Promise<LocalStation[]> {
 
 type Change = { zip?: string; network?: string; id?: string }
 
-export function LocalChannels({ onPc }: { onPc: boolean }) {
+export function LocalChannels({ onPc, account }: { onPc: boolean; account: boolean }) {
   const { data, error: failed, retry } = useData<LocalStation[]>('stations')
   const [changed, setChanged] = useState<LocalStation[]>()
   const [zip, setZip] = useState('')
@@ -44,7 +47,7 @@ export function LocalChannels({ onPc }: { onPc: boolean }) {
     setError('')
     setBusy(true)
     try {
-      setChanged(await (onPc ? saveOnPc : saveHere)(change))
+      setChanged(await (onPc ? saveOnPc : saveOnline)(change))
       setZip('')
     } catch (e) {
       setError(
@@ -67,12 +70,14 @@ export function LocalChannels({ onPc }: { onPc: boolean }) {
   return (
     <div className="local-channels">
       <p>
-        Your ZIP code shows which regional games you get on YouTube TV. It’s saved only{' '}
+        Your ZIP code shows which regional games you get on YouTube TV. It’s saved{' '}
         {onPc
-          ? 'on your PC and works on all your devices.'
-          : isTv
-            ? 'on this TV.'
-            : 'in this browser.'}
+          ? 'only on your PC and works on all your devices.'
+          : account
+            ? 'with your account and works on all your devices.'
+            : isTv
+              ? 'only on this TV.'
+              : 'only in this browser.'}
       </p>
       <form className="tv-controls" onSubmit={submit} noValidate={isTv}>
         <input

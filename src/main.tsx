@@ -41,6 +41,7 @@ import {
 } from './genres.ts'
 import { get, readLocal, signedOut, useData, useLocal, usePages } from './data.ts'
 import { readArrival, tvLink } from './account.ts'
+import { loadProfile, saveToAccount, unsaved, useSynced } from './profile.ts'
 import { ApproveTv, SignIn } from './SignIn.tsx'
 import { Settings } from './Settings.tsx'
 import { TvTestPage } from './TvConnectionTest.tsx'
@@ -463,21 +464,27 @@ function App({ config }: { config: Config }) {
   const [opened, setOpened] = useState<Title[]>([])
   const open = (item: Title) => setOpened((list) => (isTv ? [...list, item] : [item]))
   const [about, showAbout] = useState(false)
-  const [stored, changePrefs, prefsFailed] = useLocal(
-    'teleboom.preferences',
+  const [stored, changePrefs, prefsFailed] = useSynced(
+    'preferences',
     initialPreferences(readLocal('teleboom.services', null)),
   )
   const prefs = preferences(stored)
   // Start on when there are plans to match. The older teleboom.freeOnly setting
   // is ignored because it saved the previous off default on the first visit.
-  const [mineOnly, setMineOnly, filterFailed] = useLocal(
-    'teleboom.mineOnly',
+  const [mineOnly, setMineOnly, filterFailed] = useSynced(
+    'mineOnly',
     prefs.subscriptions.length > 0,
   )
   const hasOptions = prefs.subscriptions.length > 0 || prefs.includeFree
-  const [country, setCountry, countryFailed] = useLocal('teleboom.region', 'US')
+  const [country, setCountry, countryFailed] = useSynced('region', 'US')
   const region = config.regions.some((r) => r.code === country) ? country : 'US'
   const [saved, setSaved, failed] = useLocal<Title[]>('teleboom.watchlist', [])
+  const [notSaved, setNotSaved] = useState(false)
+  useEffect(() => {
+    const update = (e: Event) => setNotSaved((e as CustomEvent<boolean>).detail)
+    window.addEventListener(unsaved, update)
+    return () => window.removeEventListener(unsaved, update)
+  }, [])
 
   const go: Navigate = (next, term, within) => {
     // Count consecutive searches so clearing returns to the original browse page
@@ -526,11 +533,10 @@ function App({ config }: { config: Config }) {
     return () => window.removeEventListener('popstate', back)
   }, [])
   function toggle(item: Title) {
-    setSaved((list) =>
-      list.some((t) => key(t) === key(item))
-        ? list.filter((t) => key(t) !== key(item))
-        : [{ ...item, offers: [], link: '' }, ...list],
-    )
+    const others = saved.filter((t) => key(t) !== key(item))
+    const added = others.length === saved.length ? { ...item, offers: [], link: '' } : null
+    setSaved(added ? [added, ...others] : others)
+    saveToAccount('watchlist', added, key(item))
   }
   const currentTab = tab ?? (isGenre(view) || isAward(view) ? 'discover' : view)
   function navButton(v: keyof typeof tabIcons | 'saved') {
@@ -589,6 +595,11 @@ function App({ config }: { config: Config }) {
       {(failed || prefsFailed || countryFailed || filterFailed) && (
         <div className="hint" role="alert">
           {'Storage unavailable. Changes will only last for this session.'}
+        </div>
+      )}
+      {notSaved && (
+        <div className="hint" role="alert">
+          Your last change couldn’t be saved to your account. Check your connection, then try it again.
         </div>
       )}
       <main>
@@ -679,6 +690,26 @@ function App({ config }: { config: Config }) {
   )
 }
 
+// Waits for the account's watchlist and settings, and gets them again whenever
+// someone comes back to this device.
+function AccountApp({ config }: { config: Config }) {
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+  const load = () => {
+    setError('')
+    loadProfile().then(() => setReady(true), (e) => setError(e.message))
+  }
+  useEffect(() => {
+    load()
+    const back = () => {
+      if (document.visibilityState === 'visible') loadProfile().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
+  return ready ? <App config={config} /> : error ? <Failure error={error} retry={load} /> : <Loading />
+}
+
 const arrived = readArrival(location.hash)
 const scanned = /^#tv=([\w-]{43})$/.exec(location.hash)?.[1]
 if (scanned) tvLink.set(scanned)
@@ -716,7 +747,9 @@ function Root() {
         }}
       />
     )
-  return error ? <Failure error={error} retry={retry} /> : data ? <App config={data} /> : <Loading />
+  if (error) return <Failure error={error} retry={retry} />
+  if (!data) return <Loading />
+  return data.localTV || data.sample ? <App config={data} /> : <AccountApp config={data} />
 }
 const tvTest = new URLSearchParams(location.search).get('view') === 'tv-test'
 if (isTv) startRemote()
