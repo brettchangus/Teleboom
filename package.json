@@ -12,7 +12,6 @@
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env.local server/index.ts",
     "home": "node --env-file-if-exists=.env.local server/home.ts",
-    "tv-test": "node server/phone.ts",
     "tv-app": "node scripts/tvApp.ts",
     "awards": "node --env-file=.env.local scripts/awards.ts",
     "stations": "node scripts/stations.ts",

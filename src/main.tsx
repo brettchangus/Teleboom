@@ -44,7 +44,6 @@ import { readArrival, tvLink } from './account.ts'
 import { loadProfile, saveToAccount, unsaved, useSynced } from './profile.ts'
 import { ApproveTv, SignIn } from './SignIn.tsx'
 import { Settings } from './Settings.tsx'
-import { TvTestPage } from './TvConnectionTest.tsx'
 import { isTv, startRemote } from './tv.ts'
 import { SearchBox } from './SearchBox.tsx'
 import { Sports } from './Sports.tsx'
@@ -751,6 +750,5 @@ function Root() {
   if (!data) return <Loading />
   return data.localTV || data.sample ? <App config={data} /> : <AccountApp config={data} />
 }
-const tvTest = new URLSearchParams(location.search).get('view') === 'tv-test'
 if (isTv) startRemote()
-createRoot(document.getElementById('root')!).render(tvTest ? <TvTestPage /> : <Root />)
+createRoot(document.getElementById('root')!).render(<Root />)

@@ -1,5 +1,14 @@
 import { networkInterfaces } from 'node:os'
-import { isLocalTv } from '../src/tvConnection.ts'
+
+// Accept only canonical dotted IPv4 addresses on a private network.
+export function isLocalTv(address: unknown): address is string {
+  if (typeof address !== 'string' || address.length > 15) return false
+  const parts = address.split('.')
+  if (parts.length !== 4 || parts.some((p) => !/^(0|[1-9]\d{0,2})$/.test(p) || Number(p) > 255))
+    return false
+  const [a, b] = parts.map(Number)
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+}
 
 // The private network adapter that other devices at home use to reach this PC.
 export function homeAdapter(requested: string | undefined, command: string) {

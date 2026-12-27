@@ -137,19 +137,6 @@ TMDB has no award data, so nominees are saved in `server/awards.json`. After new
 
 Oscar nominations come from [DLu/oscar_data](https://github.com/DLu/oscar_data) (BSD 2-Clause). Emmy nominations come from Wikipedia’s [drama](https://en.wikipedia.org/wiki/Primetime_Emmy_Award_for_Outstanding_Drama_Series), [comedy](https://en.wikipedia.org/wiki/Primetime_Emmy_Award_for_Outstanding_Comedy_Series) and [limited series](https://en.wikipedia.org/wiki/Primetime_Emmy_Award_for_Outstanding_Limited_or_Anthology_Series) pages (CC BY-SA 4.0).
 
-## Test a browser’s connection to an LG TV
-
-In **Settings**, expand **Test TV Connection** and enter the TV’s private IPv4 address. The browser sends a webOS greeting to the secure (3001) and unencrypted (3000) WebSocket endpoints. It never sends a pairing key or starts playback. A **webOS replied** result confirms a greeting only. **Socket only** means the socket opened without a recognizable reply. Browsers can hide the cause of connection errors.
-
-To test on a phone while keeping the API on your computer, run these commands on a trusted home network.
-
-```sh
-npm run build
-npm run tv-test
-```
-
-Open the printed address in Chrome or Safari on the same network. If your computer has multiple network adapters, use `npm run tv-test -- <computer-ip>` to select one. The test server serves only the page and client assets on port 4174. Press **Ctrl+C** to stop it. Results on a local HTTP page can differ from a hosted HTTPS page because of browser and TV security policies.
-
 ## Watch Netflix on an LG TV
 
 TV control is optional. Open Teleboom at `localhost` or `127.0.0.1` on the computer running the server. That computer and the TV must be on the same home network.

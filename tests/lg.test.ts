@@ -207,7 +207,22 @@ test('webOS waits for pairing permission, pins the TV and sends Netflix the exac
 })
 
 test('pairing stays local and launches only approved apps with server-resolved targets', async (t) => {
-  for (const ip of ['127.0.0.1', 'example.org', '169.254.169.254', '8.8.8.8', '192.168.1.2:4000'])
+  for (const ip of ['10.0.0.1', '172.16.0.9', '172.31.2.3', '192.168.1.20'])
+    assert.equal(isLocalTv(ip), true)
+  for (const ip of [
+    '127.0.0.1',
+    'example.org',
+    '169.254.169.254',
+    '172.15.0.1',
+    '172.32.0.1',
+    '192.168.999.1',
+    '10.0.0.01',
+    '10.0.1',
+    '10.0.0.1@host',
+    '8.8.8.8',
+    '192.168.1.2:4000',
+    '',
+  ])
     assert.equal(isLocalTv(ip), false)
   const dir = await mkdtemp(join(tmpdir(), 'teleboom-test-'))
   const attempts: (string | AppRequest | undefined)[] = []

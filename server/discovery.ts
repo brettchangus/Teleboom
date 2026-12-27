@@ -1,6 +1,6 @@
 import { createSocket } from 'node:dgram'
 import { networkInterfaces } from 'node:os'
-import { isLocalTv } from '../src/tvConnection.ts'
+import { isLocalTv } from './network.ts'
 
 export { isLocalTv }
 
