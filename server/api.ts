@@ -285,6 +285,10 @@ export function api(
     }
     res.json(live ? await live.catalog(options) : sampleCatalog(options))
   })
+  router.get('/coming-soon', async (_req, res) => {
+    const { region, prefs } = res.locals
+    res.json(live && region === 'US' ? await live.comingSoon(prefs) : [])
+  })
   router.get('/episodes/:id/:service/:season', async (req, res) => {
     const { id, service, season } = req.params
     if (!/^[1-9]\d{0,9}$/.test(id) || !/^[1-9]\d{0,2}$/.test(season))

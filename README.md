@@ -38,6 +38,7 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 
 - **Search** suggests titles as you type. Clear the search to return to the page you were browsing.
 - The **Discover** banner rotates through the titles trending now.
+- **Coming soon** on Discover lists popular movies with a streaming or digital date in the next 90 days, your subscriptions first. Movie tiles and details show the date too. **Digital** means no service is named, which usually means rent or buy. Dates cover US movies, come from TMDB’s contributors and can change.
 - **Discover**, **Movies** and **TV Shows** offer popular titles by genre. Select a genre again in Movies or TV Shows to clear it. Genre pages, Movies and TV Shows are ranked by popularity, rating and vote count.
 - **Halloween** appears with the genres in October, and **Christmas** from November 15 through January 1.
 - **Oscars** and **Emmys** list nominees, newest first, and label the winners. Movies has Oscars and TV Shows has Emmys. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).

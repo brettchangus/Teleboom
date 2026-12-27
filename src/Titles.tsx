@@ -2,6 +2,7 @@ import { createContext, Fragment, useContext, useEffect, useRef, useState, type 
 import {
   ArrowUpRight,
   Bookmark,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -21,9 +22,18 @@ import {
   type Title,
   type Details,
   type Limits,
+  type Upcoming,
 } from './catalog.ts'
 import { useData } from './data.ts'
-import { serviceCount, subscription, watchProvider, type Preferences, type WatchLinks } from './services.ts'
+import { nextUp, shortDate } from './upcoming.ts'
+import {
+  serviceCount,
+  services,
+  subscription,
+  watchProvider,
+  type Preferences,
+  type WatchLinks,
+} from './services.ts'
 import { WatchOnTv } from './LgTv.tsx'
 import { isTv, opensApps } from './tv.ts'
 
@@ -106,7 +116,25 @@ export function Meta({ item, minYear }: { item: Title; minYear?: number }) {
   )
 }
 
+function ComingDate({ next }: { next: Upcoming }) {
+  const logo = services.find((s) => s.key === next.service)?.logo
+  return (
+    <>
+      {logo ? <img loading="lazy" src={logo} alt="" /> : <CalendarDays size={18} />}
+      <span>{next.name}</span>
+      <time dateTime={next.date}>{shortDate(next.date)}</time>
+    </>
+  )
+}
+
 function ProviderPreview({ item }: { item: Title }) {
+  const next = nextUp(item)
+  if (next)
+    return (
+      <div className="preview" title={'Coming soon · ' + next.name}>
+        <ComingDate next={next} />
+      </div>
+    )
   const first = item.offers[0]
   if (!first)
     return <div className="preview">{item.unavailable ? 'Availability unknown' : 'No listings'}</div>
@@ -125,13 +153,15 @@ export function Card({ item, limits }: { item: Title; limits?: Limits }) {
   const [broken, setBroken] = useState(false)
   const tag = posterTag(item)
   const theatreLabel = tag === 'theatre' ? 'Only in theatres' : undefined
+  const next = nextUp(item)
+  const nextLabel = next && 'coming soon, ' + next.name + ' ' + shortDate(next.date)
   const wonLabel = item.award?.won ? 'Winner in ' + item.award.won : undefined
   return (
     <article className="card">
       <button
         className="title-link"
         onClick={() => open(item)}
-        aria-label={['View ' + item.title, wonLabel, theatreLabel].filter(Boolean).join(', ')}
+        aria-label={['View ' + item.title, wonLabel, theatreLabel, nextLabel].filter(Boolean).join(', ')}
       >
         <div className="poster">
           {item.poster && !broken ? (
@@ -157,7 +187,7 @@ export function Card({ item, limits }: { item: Title; limits?: Limits }) {
         </div>
         <strong>{item.title}</strong>
         <Meta item={item} minYear={limits?.minYear} />
-        {!theatreLabel && <ProviderPreview item={item} />}
+        {(!theatreLabel || next) && <ProviderPreview item={item} />}
       </button>
     </article>
   )
@@ -416,6 +446,23 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                   ? 'Only in theatres.'
                   : 'No providers match your settings in this region.'}
               </p>
+            )}
+            {!!data.upcoming?.length && (
+              <div className="offers">
+                <h4>Coming soon</h4>
+                <div>
+                  {data.upcoming.map((next) => (
+                    <span className="coming" key={next.name}>
+                      <ComingDate next={next} />
+                    </span>
+                  ))}
+                </div>
+                <small>
+                  {data.upcoming.some((next) => next.name === 'Digital') &&
+                    'Digital usually means rent or buy. '}
+                  Dates can change.
+                </small>
+              </div>
             )}
             {offerGroups(data.offers).map(({ kind, label, offers }) => (
               <div className={'offers ' + kind} key={kind}>

@@ -74,7 +74,7 @@ export function subscription(offer: Offer) {
 }
 
 // Plans and add-on channels are separate TMDB providers for the same service.
-function brand(name: string) {
+export function brand(name: string) {
   return words(name.replaceAll('+', ' plus '))
     .replace(/ (amazon|apple tv|roku premium) channel$/, '')
     .replace(/ (standard )?(free )?with ads$/, '')

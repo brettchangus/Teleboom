@@ -18,6 +18,13 @@ export interface Offer {
   logo?: string
   name: string
 }
+export interface Upcoming {
+  date: string
+  name: string
+  // One of the services in services.ts.
+  service?: string
+  mine: boolean
+}
 export interface Title {
   type: Medium
   id: number
@@ -36,6 +43,8 @@ export interface Title {
   link: string
   unavailable?: boolean
   theatreOnly?: boolean
+  // US movies only.
+  upcoming?: Upcoming[]
   award?: { year: number; won?: number }
   runtime?: number
 }

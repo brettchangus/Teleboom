@@ -16,6 +16,7 @@ import {
   type Results,
 } from '../src/catalog.ts'
 import { genres, isHoliday, type Award, type Genre } from '../src/genres.ts'
+import { bySoonest, nextUp, upcomingFor } from '../src/upcoming.ts'
 import { awardFor, nominees } from './awards.ts'
 
 import {
@@ -47,7 +48,7 @@ type Provider = { provider_id?: number; provider_name: string; logo_path?: strin
 type Availability = { link: string } & Partial<Record<(typeof tmdbKinds)[number], Provider[]>>
 type Regional = { results: Record<string, Availability> }
 type NowPlaying = { dates: { minimum: string; maximum: string } }
-type MovieRelease = { type: number; release_date: string; certification?: string }
+type MovieRelease = { type: number; release_date: string; certification?: string; note?: string }
 type ReleaseDates = { results: { iso_3166_1: string; release_dates: MovieRelease[] }[] }
 type ContentRatings = { results: { iso_3166_1: string; rating: string }[] }
 type Video = { key: string; site: string; type: string; official?: boolean; published_at?: string }
@@ -257,13 +258,10 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
   function availability(path: string) {
     return get<Regional>(path + '/watch/providers').catch(() => undefined)
   }
-  async function inTheatres(id: number, region: string) {
+  async function inTheatres({ results }: ReleaseDates, region: string) {
     // TMDB's Now Playing window can extend into next week. Check the
     // actual regional dates for limited (2) or wide (3) theatrical releases.
-    const [{ dates }, { results }] = await Promise.all([
-      get<NowPlaying>('movie/now_playing', { region }),
-      get<ReleaseDates>('movie/' + id + '/release_dates'),
-    ])
+    const { dates } = await get<NowPlaying>('movie/now_playing', { region })
     const releases = results.find((r) => r.iso_3166_1 === region)?.release_dates ?? []
     const today = new Date().toISOString().slice(0, 10)
     let theatrical = false
@@ -283,12 +281,64 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     region: string,
     data: Regional | undefined,
     prefs: Preferences,
+    releases?: ReleaseDates,
   ) {
     const title = convert(item, type, region, data, prefs)
+    if (type !== 'movie' || !data) return title
     // Use the unfiltered providers so a hidden free service still counts.
-    if (type === 'movie' && data && !tmdbKinds.some((kind) => data.results[region]?.[kind]?.length))
-      title.theatreOnly = await inTheatres(item.id, region).catch(() => false)
+    const listed = (...kinds: (typeof tmdbKinds)[number][]) =>
+      kinds.flatMap((kind) => data.results[region]?.[kind] ?? []).map((p) => p.provider_name)
+    const any = listed(...tmdbKinds).length > 0
+    const streaming = listed('free', 'ads', 'flatrate')
+    // Upcoming dates are rare, so look them up only for recent movies to rent or buy.
+    const lastYear = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10)
+    const recent = region === 'US' && !streaming.length && (item.release_date ?? '') >= lastYear
+    if (!releases && (!any || recent))
+      releases = await get<ReleaseDates>('movie/' + item.id + '/release_dates').catch(() => undefined)
+    if (!releases) return title
+    if (!any) title.theatreOnly = await inTheatres(releases, region).catch(() => false)
+    if (region === 'US') {
+      const dates = releases.results.find((r) => r.iso_3166_1 === 'US')?.release_dates ?? []
+      const today = new Date().toISOString().slice(0, 10)
+      const upcoming = upcomingFor(dates, { streaming, any }, prefs, today)
+      if (upcoming.length) title.upcoming = upcoming
+    }
     return title
+  }
+  // Popular movies with a streaming or digital date in the next 90 days.
+  async function comingSoon(prefs: Preferences): Promise<Title[]> {
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+    const pages = await Promise.all(
+      [1, 2, 3].map((page) =>
+        get<Page>('discover/movie', {
+          region: 'US',
+          with_release_type: '4|6',
+          'release_date.gte': day(0),
+          'release_date.lte': day(90),
+          sort_by: 'popularity.desc',
+          include_adult: 'false',
+          page: String(page),
+        }),
+      ),
+    )
+    const movies = new Map(
+      pages.flatMap((p) => titles(p, 'movie')).map(({ item }) => [item.id, item] as const),
+    )
+    const items = await Promise.all(
+      [...movies.values()].map(async (movie) => {
+        // One request for both, and the full movie has the same fields as the list.
+        const item = await get<Full & { 'watch/providers'?: Regional }>('movie/' + movie.id, {
+          append_to_response: 'watch/providers,release_dates',
+        }).catch(() => undefined)
+        if (!item?.poster_path) return
+        return withAvailability(item, 'movie', 'US', item['watch/providers'], prefs, item.release_dates)
+      }),
+    )
+    return items
+      .filter((t): t is Title => !!t && !!nextUp(t))
+      .sort((a, b) => bySoonest(nextUp(a)!, nextUp(b)!))
+      .slice(0, 20)
   }
   function search(query: string, medium: Filter, page: number) {
     return get<Page>('search/' + (medium === 'all' ? 'multi' : medium), {
@@ -359,7 +409,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       availability(path),
     ])
     return {
-      ...(await withAvailability(item, type, region, data, prefs)),
+      ...(await withAvailability(item, type, region, data, prefs, item.release_dates)),
       contentRating:
         type === 'movie' ? usMovieRating(item.release_dates) : usTvRating(item.content_ratings),
       genres: item.genres.map((g) => g.name),
@@ -424,7 +474,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
         if (free && !matchesCollection(title, collection)) return
         const bySeason = minYear && !matchesLimits(title, { minYear }, today)
         return {
-          ...(await withAvailability(item, type, region, data, prefs)),
+          ...(await withAvailability(item, type, region, data, prefs, item.release_dates)),
           award,
           contentRating,
           latestSeasonDate: bySeason ? seasonDate : undefined,
@@ -599,5 +649,5 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       imdb: data.external_ids?.imdb_id,
     }
   }
-  return { catalog, details, personName, regions, similar, suggestions, titleLinks }
+  return { catalog, comingSoon, details, personName, regions, similar, suggestions, titleLinks }
 }

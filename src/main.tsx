@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bookmark,
+  CalendarDays,
   ChevronDown,
   CirclePlay,
   Clapperboard,
@@ -201,9 +202,28 @@ function Home({ go }: { go: Navigate }) {
           />
         )}
         {!!prefs.subscriptions.length && <ServiceShelf collection="mine" go={go} />}
+        <ComingSoon />
         {prefs.includeFree && <ServiceShelf collection="public" go={go} />}
       </div>
     </>
+  )
+}
+
+function ComingSoon() {
+  const { params } = useContext(LibraryContext)
+  const { data, error, retry } = useData<Title[]>('coming-soon?' + params)
+  if (error) return <Failure error={error} retry={retry} />
+  if (!data?.length) return null
+  return (
+    <Shelf
+      items={data}
+      heading={
+        <>
+          <CalendarDays />
+          Coming soon
+        </>
+      }
+    />
   )
 }
 
