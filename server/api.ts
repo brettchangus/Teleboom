@@ -312,7 +312,7 @@ export function api(
   router.get('/sports/:sport', async (req, res) => {
     const { sport } = req.params
     if (!isSport(sport)) throw new ApiError(404, 'Unknown sport.')
-    res.json(await games(sport, () => stations.local(req)))
+    res.json(await games(sport, () => stations.local(req), await stations.places(req)))
   })
   router.get('/person/:id', async (req, res) => {
     const { id } = req.params

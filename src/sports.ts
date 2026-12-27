@@ -36,12 +36,12 @@ export type LocalStation = {
   options: { id: string; name: string; place: string }[]
 }
 
-const youtubeTV = { key: 'youtube-tv', name: 'YouTube TV' }
+export const youtubeTV = { key: 'youtube-tv', name: 'YouTube TV' }
 const hbo = { key: 'hbo', name: 'HBO MAX' }
 // National channels by their ESPN names, with the services that include them at
-// no extra cost. League passes, MLB Network, team channels and other add-ons are
-// left out on purpose. YouTube TV's base plan has included ESPN Unlimited, and so
-// ESPN+, since September 2026.
+// no extra cost. League passes, MLB Network and other add-ons are left out on
+// purpose. Team channels are in server/sports.ts. YouTube TV's base plan has
+// included ESPN Unlimited, and so ESPN+, since September 2026.
 const channels: Record<string, { name?: string; on: { key?: string; name: string }[] }> = {
   Netflix: { on: [{ key: 'netflix', name: 'Netflix' }] },
   'Prime Video': { on: [{ key: 'prime', name: 'Amazon Prime' }] },

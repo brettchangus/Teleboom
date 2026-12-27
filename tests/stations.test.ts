@@ -88,7 +88,7 @@ test('a ZIP code finds local stations and their games, and can be changed or rem
   let downloads = 0
   let failing = false
   const file = join(folder, 'stations.json')
-  const { router, local } = createStations({
+  const { router, local, places } = createStations({
     file,
     request: (async () => {
       downloads++
@@ -117,7 +117,9 @@ test('a ZIP code finds local stations and their games, and can be changed or rem
   for (const zip of ['1000', 'abcde', '00000', 10001])
     assert.equal((await post({ zip })).status, 400)
 
+  assert.deepEqual(await places(), [])
   assert.equal((await cbs(await post({ zip: '10001' })))?.id, 'WCBS-DT')
+  assert.ok((await places()).includes('New York City, New York'))
   const jets = game('Patriots', 'Jets')
   const ravens = game('Browns', 'Ravens')
   let shows = (await local())!.get('CBS')!.shows

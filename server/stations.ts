@@ -152,6 +152,11 @@ export function createStations({
     })
   }
 
+  async function places(req?: Request) {
+    const list = await stations(req)
+    return [...new Set(list.map((s) => s.options.find((o) => o.id === s.id)!.place))]
+  }
+
   type Guide = Map<string, Program[]>
   let guide: { key: string; expires: number; tag?: string; value: Promise<Guide> } | undefined
   function programs(ids: string[]) {
@@ -245,5 +250,5 @@ export function createStations({
     }
     res.json(await stations())
   })
-  return { router, local }
+  return { router, local, places }
 }

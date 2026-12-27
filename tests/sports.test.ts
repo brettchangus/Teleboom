@@ -46,6 +46,24 @@ test('games list the services that include their channels and leave out add-ons'
   assert.equal(game.services.length, 2)
 })
 
+test('Bay Area viewers get their teams’ games on local channels', () => {
+  const warriors = (channels: string[], season = 2) => {
+    const game = event('1', '2026-12-28T01:30Z', channels)
+    game.competitions[0].competitors[0].team.displayName = 'Golden State Warriors'
+    return { ...game, season: { type: season } }
+  }
+  const channels = (game: ReturnType<typeof warriors>, places?: string[]) =>
+    readGames([game], 'nba', 'NBA', undefined, places)[0].services.flatMap((s) => s.channels)
+  const bay = ['San Francisco, California']
+  assert.deepEqual(channels(warriors([]), bay), ['NBC Sports Bay Area'])
+  assert.deepEqual(channels(warriors(['NBA League Pass', 'NBA TV']), bay), ['NBC Sports Bay Area'])
+  assert.deepEqual(channels(warriors(['ESPN']), bay), ['ESPN'])
+  assert.deepEqual(channels(warriors([], 1), bay), [])
+  assert.deepEqual(channels(warriors([]), ['New York City, New York']), [])
+  assert.deepEqual(channels(warriors([])), [])
+  assert.deepEqual(channels({ ...event('2', '2026-12-28T01:30Z', []), season: { type: 2 } }, bay), [])
+})
+
 test('games show the away team first and scores only while live', () => {
   const [live, later, ...rest] = readGames(
     [

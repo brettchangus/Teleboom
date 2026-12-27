@@ -1,4 +1,4 @@
-import { servicesFor, type Game, type Sport } from '../src/sports.ts'
+import { servicesFor, youtubeTV, type Game, type Sport } from '../src/sports.ts'
 import { ApiError } from './tmdb.ts'
 import type { Local } from './stations.ts'
 
@@ -29,6 +29,7 @@ type Competitor = {
 type Event = {
   id: string
   date: string
+  season?: { type?: number }
   status?: { type?: { state?: string; shortDetail?: string } }
   competitions?: {
     timeValid?: boolean
@@ -72,8 +73,26 @@ function sharesStation(sport: Sport, first: Game, game: Game) {
   return sport === 'nba' && hours === 3
 }
 
+// Team channels on YouTube TV's base plan, by the city of the viewer's stations.
+// Teams change channels, so check these before each season.
+const teamChannels: Record<string, Record<string, string>> = {
+  'San Francisco, California': {
+    'Golden State Warriors': 'NBC Sports Bay Area',
+    'San Francisco Giants': 'NBC Sports Bay Area',
+    'San Jose Sharks': 'NBC Sports California',
+  },
+}
+// These show a team's game elsewhere while its own channel has it at home. Any
+// other national channel has the game to itself.
+const shared = ['NBA League Pass', 'NBA TV', 'NHL Net', 'ESPN+', 'MLB.TV', 'MLB Net', 'ESPN Unlmtd']
+
 type Read = Game & { finished: boolean; network?: string }
-function readGame(event: Event, sport: Sport, league: string): Read | undefined {
+function readGame(
+  event: Event,
+  sport: Sport,
+  league: string,
+  teams: Record<string, string>,
+): Read | undefined {
   const game = event.competitions?.[0]
   const state = event.status?.type?.state
   if (!game || game.competitors?.length !== 2) return
@@ -81,7 +100,15 @@ function readGame(event: Event, sport: Sport, league: string): Read | undefined 
   const national = (game.geoBroadcasts ?? [])
     .filter((b) => b.market?.type === 'National' && b.type?.shortName !== 'Radio')
     .map((b) => b.media?.shortName ?? '')
-  const services = servicesFor(national)
+  // ESPN leaves out some team channels, so don't wait for it to list them.
+  // Preseason games often aren't on TV at all.
+  const own =
+    event.season?.type !== 1 && national.every((name) => shared.includes(name))
+      ? game.competitors.flatMap(({ team }) => teams[team?.displayName ?? ''] ?? [])
+      : []
+  const services = own.length
+    ? [{ ...youtubeTV, channels: [...new Set(own)] }]
+    : servicesFor(national)
   const channels = [...new Set(services.flatMap((s) => s.channels))]
   return {
     id: league + event.id,
@@ -120,9 +147,11 @@ export function readGames(
   sport: Sport,
   league: string,
   local?: Map<string, Local>,
+  places: string[] = [],
 ): Game[] {
+  const teams = Object.assign({}, ...places.map((place) => teamChannels[place]))
   const read = events
-    .flatMap((event) => readGame(event, sport, league) ?? [])
+    .flatMap((event) => readGame(event, sport, league, teams) ?? [])
     .sort((a, b) => a.start.localeCompare(b.start))
   // Group before dropping finished games, or the last of a group still being
   // played would look like it's on everywhere.
@@ -189,6 +218,8 @@ export function createSports(request: typeof fetch = fetch) {
   return async (
     sport: Sport,
     stations?: () => Promise<Map<string, Local> | undefined>,
+    // The cities of the viewer's stations.
+    places?: string[],
   ): Promise<{ games: Game[]; local: boolean }> => {
     const dates = scheduleDates()
     const lists = await Promise.all(
@@ -201,7 +232,7 @@ export function createSports(request: typeof fetch = fetch) {
           throw new ApiError(502, 'Could not load games. Please try again.')
         const events = found.map((result) => (result.status === 'fulfilled' ? result.value : []))
         return (local?: Map<string, Local>) =>
-          events.flatMap((list) => readGames(list, sport, league.name, local))
+          events.flatMap((list) => readGames(list, sport, league.name, local, places))
       }),
     )
     const games = lists.flatMap((read) => read())
