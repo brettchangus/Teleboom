@@ -53,9 +53,9 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 
 Games, scores and channels come from ESPN’s public scoreboards, which need no key but are undocumented and may change. Scores refresh every 30 seconds while the page is open. Teleboom matches US national channels to the services that include them, using the list in [src/sports.ts](src/sports.ts). Update that list if a service gains or loses a channel. YouTube TV means its base plan, and TNT, TBS and truTV games on HBO MAX need its Standard or Premium plan. League passes, NFL Sunday Ticket, MLB Network and team channels are left out.
 
-ABC, CBS, Fox and NBC split some games between their local stations, such as Sunday afternoon NFL games. To see the ones you get, enter your ZIP code under **Settings → Location** on any device. Teleboom picks the nearest station for each network, and you can change any that don’t match YouTube TV. The ZIP code is saved in `~/.teleboom/stations.json` on the PC and is never sent to another service.
+ABC, CBS, Fox and NBC split some games between their local stations, such as Sunday afternoon NFL games. To see the ones you get, enter your ZIP code under **Settings → Location** on any device. Teleboom picks the nearest station for each network, and you can change any that don’t match YouTube TV. The ZIP code is saved in `~/.teleboom/stations.json` on the PC, or on each device when Teleboom is [online](#deploy-on-netlify), and is never sent to another service.
 
-Station listings come from [epgshare01](https://epgshare01.online/), a free community guide that covers about the next three days. It’s about 60 MB, so Teleboom checks for a new copy at most every three hours while Sports is in use, and keeps only your stations’ games. **Your local game** lists the possible games when there’s no ZIP code, your station isn’t in the guide or its listing isn’t out yet. Stations and ZIP code locations are saved in `server/stations.json`, built from Wikipedia and US Census data. Run `npm run stations` to rebuild it when stations change networks.
+Station listings come from [epgshare01](https://epgshare01.online/), a free community guide that covers about the next three days. It’s about 60 MB, so Teleboom reads it only when games are split, checks for a new copy at most every three hours, and keeps only your stations’ games. An online copy may read it again after a quiet spell. **Your local game** lists the possible games when there’s no ZIP code, your station isn’t in the guide or its listing isn’t out yet. Stations and ZIP code locations are saved in `server/stations.json`, built from Wikipedia and US Census data. Run `npm run stations` to rebuild it when stations change networks.
 
 Single national games, including the 4:25 PM Eastern NFL window, are listed on their own. NHL and MLB games on ESPN+ or ESPN Unlimited are blacked out in the teams’ home areas. College lists every top-division football game and basketball games with ranked teams.
 
@@ -98,7 +98,7 @@ For supported US Disney+ and HBO MAX series, choose a season and episode in the 
 
 ## Install the app on an LG TV
 
-The TV app is a full-screen Teleboom you control with the remote. It opens the copy running on your PC, so the PC must be on with **Start Teleboom.cmd** running. Updates on the PC appear on the TV without reinstalling. It needs webOS TV 22 or newer.
+The TV app is a full-screen Teleboom you control with the remote. It opens the copy running on your PC, so the PC must be on with **Start Teleboom.cmd** running, or a copy [on Netlify](#deploy-on-netlify), which needs no PC. Updates to either appear on the TV without reinstalling. It needs webOS TV 22 or newer.
 
 1. Create a free [LG developer account](https://webostv.developer.lge.com/). On the TV, install **Developer Mode** from the LG app store, sign in, turn on **Dev Mode Status** and let the TV restart. Open the app again and turn on **Key Server**.
 2. On the PC, install LG’s command line tool and prepare the app.
@@ -108,6 +108,8 @@ The TV app is a full-screen Teleboom you control with the remote. It opens the c
    npm run tv-app
    ares-package dist-tv/app -o dist-tv
    ```
+
+   For a copy on Netlify, use `npm run tv-app -- https://your-site.netlify.app` instead.
 
 3. Add the TV with its IP address, then enter the passphrase shown in the Developer Mode app.
 
@@ -171,15 +173,21 @@ If there’s no clear match, use **Options → Search Netflix**, paste the title
 | `npm run build` | Check TypeScript and build the React client in `dist/`. |
 | `npm start` | Run the Node server with the built client. Run the build first. |
 
-The React client calls the Express server through same-origin `/api` routes. A static upload of `dist/` alone will leave those routes unavailable. The server listens on the local computer by default. A cloud deployment would need a separate connection to the home network for TV control.
+The React client calls the Express server through same-origin `/api` routes. A static upload of `dist/` alone will leave those routes unavailable. The server listens on the local computer by default.
 
 ## Deploy on Netlify
 
-Connect the repository to a Netlify project. [netlify.toml](netlify.toml) selects Node 24 and publishes the built client from `dist/`. [Netlify Server](https://docs.netlify.com/build/server/) handles `/api/*` with Express.
+Online, Teleboom works on your phone, computer and [LG TV](#install-the-app-on-an-lg-tv) without a PC running at home.
 
-For live data, add `TMDB_READ_TOKEN` to that project's environment variables for the production context. Use the Functions scope when available. Keep the token server-side and out of Git. Redeploy after changing it. Check `/api/config` for `"sample": false`. Deployments without a credential use the sample catalog.
+1. Connect the repository to a Netlify project. [netlify.toml](netlify.toml) builds the client into `dist/` and runs the Express API as one [Netlify Function](https://docs.netlify.com/build/functions/overview/).
+2. In the project’s environment variables, add `TMDB_READ_TOKEN` and `TELEBOOM_ACCESS_CODE`, then deploy. Choose a long code that’s easy to type with a TV remote, such as four random words. Deploy again after changing either one. Never commit them.
+3. Open the site and enter the code. Each device asks once.
 
-The hosted app omits the local TV controls. Run Teleboom on your home computer for LG pairing and playback.
+The code keeps strangers from using up your TMDB and Netlify allowances. Without it, a site with a TMDB token refuses every request. A site without a token shows the sample catalog to anyone.
+
+Each device keeps its own ZIP code and sends it only with sports and station requests. The site never stores it. The first Sports page after a quiet spell takes a few seconds longer when it needs station listings.
+
+Controlling the TV from a phone or computer needs Teleboom on a home PC, because a website can’t reach your TV. The TV app opens streaming apps itself.
 
 ## Credits and license
 

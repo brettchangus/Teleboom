@@ -100,7 +100,7 @@ export function Settings({
               change={setRegion}
               options={config.regions.map((r) => ({ value: r.code, label: r.name }))}
             />
-            {config.localTV && region === 'US' && <LocalChannels />}
+            {region === 'US' && <LocalChannels onPc={config.localTV} />}
           </section>
           {!isTv && <TvConnectionTest />}
         </div>

@@ -39,8 +39,13 @@
       <small>Turn on the PC and start Teleboom. This screen will continue by itself.</small>
     </div>
     <script>
-      // npm run tv-app fills in the PC's home address.
+      // npm run tv-app fills in the address of the PC or of Teleboom online.
       var home = '__TELEBOOM_HOME__'
+      if (home.indexOf('https:') === 0) {
+        document.querySelector('p').textContent = 'Can’t reach Teleboom'
+        document.querySelector('small').textContent =
+          'Check the TV’s internet connection. This screen will continue by itself.'
+      }
       function connect() {
         var test = new Image()
         var done = false

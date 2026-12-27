@@ -1,4 +1,4 @@
-import express from 'express'
+import express, { type Request } from 'express'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,7 +8,8 @@ import { createGunzip } from 'node:zlib'
 import type { LocalStation, Matchup, Sport } from '../src/sports.ts'
 
 // Which local stations a ZIP code gets, and which games those stations show.
-// The ZIP code stays on this computer, next to the TV pairing.
+// On a home PC the ZIP code is saved next to the TV pairing. Online, each device
+// keeps its own and sends it with the request, and it's never stored.
 
 type Row = [network: string, id: string, name: string, place: string, lat: number, lon: number]
 type Data = { stations: Row[]; zips: Record<string, [number, number]> }
@@ -21,6 +22,8 @@ const networks = ['CBS', 'Fox', 'NBC', 'ABC']
 // few days. It's about 60 MB, so it's read as it arrives and never stored.
 const guideUrl = 'https://epgshare01.online/epgshare01/epg_ripper_US_LOCALS1.xml.gz'
 const suffix = '.us_locals1'
+const placeHeader = 'X-Teleboom-Place'
+const badZip = { error: 'Enter a 5-digit US ZIP code.' }
 
 export function locate(zips: Data['zips'], zip: string): [number, number] | undefined {
   if (zips[zip]) return zips[zip]
@@ -108,29 +111,29 @@ export function showsGame(programs: Program[], sport: Sport, game: Matchup) {
 export function createStations({
   file = join(homedir(), '.teleboom', 'stations.json'),
   request = fetch,
-}: { file?: string; request?: typeof fetch } = {}) {
+}: { file?: string | null; request?: typeof fetch } = {}) {
   let data: Promise<Data> | undefined
   const load = () =>
-    (data ??= readFile(new URL('./stations.json', import.meta.url), 'utf8').then((text) =>
-      JSON.parse(text),
+    (data ??= import('./stations.json', { with: { type: 'json' } }).then(
+      (module) => module.default as unknown as Data,
     ))
 
-  async function saved(): Promise<Saved | undefined> {
+  async function saved(req?: Request): Promise<Saved | undefined> {
     try {
-      const value = JSON.parse(await readFile(file, 'utf8'))
-      if (/^\d{5}$/.test(value.zip)) return { zip: value.zip, picks: value.picks ?? {} }
+      const value = JSON.parse(file ? await readFile(file, 'utf8') : (req?.get(placeHeader) ?? ''))
+      if (/^\d{5}$/.test(value.zip)) return { zip: String(value.zip), picks: value.picks ?? {} }
     } catch {
-      // Nothing saved yet, or the file is damaged. Entering the ZIP code fixes both.
+      // Nothing saved yet, or it's damaged. Entering the ZIP code fixes both.
     }
   }
-  async function save(value: Saved) {
+  async function save(file: string, value: Saved) {
     await mkdir(dirname(file), { recursive: true, mode: 0o700 })
     await writeFile(file + '.tmp', JSON.stringify(value), { mode: 0o600 })
     await rename(file + '.tmp', file)
   }
 
-  async function stations(): Promise<LocalStation[]> {
-    const choice = await saved()
+  async function stations(req?: Request): Promise<LocalStation[]> {
+    const choice = await saved(req)
     if (!choice) return []
     const { stations, zips } = await load()
     const at = locate(zips, choice.zip)
@@ -191,13 +194,14 @@ export function createStations({
   }
 
   // Undefined until a ZIP code is saved.
-  async function local(): Promise<Map<string, Local> | undefined> {
-    const list = await stations()
+  async function local(req?: Request): Promise<Map<string, Local> | undefined> {
+    const list = await stations(req)
     if (!list.length) return
     const found = await Promise.race([
       programs(list.map((s) => s.id)),
       // Show the games without local listings if the guide is slow.
-      wait<Guide>(8000, new Map(), { ref: false }),
+      // Online, work stops after the response, so give it time to finish.
+      wait<Guide>(file ? 8000 : 25_000, new Map(), { ref: false }),
     ])
     return new Map(
       list.map(({ network, id, options }) => [
@@ -219,22 +223,25 @@ export function createStations({
     next()
   })
   router.use(express.json({ limit: '1kb' }))
-  router.get('/', async (_req, res) => {
-    res.json(await stations())
+  router.get('/', async (req, res) => {
+    const list = await stations(req)
+    if (!list.length && req.get(placeHeader) && !file) return res.status(400).json(badZip)
+    res.json(list)
   })
   router.post('/', async (req, res) => {
+    if (!file) return res.status(404).json({ error: 'Unknown request.' })
     const { zip, network, id } = req.body ?? {}
     if (zip === '') await rm(file, { force: true })
     else if (typeof zip === 'string') {
       if (!/^\d{5}$/.test(zip) || !locate((await load()).zips, zip))
-        return res.status(400).json({ error: 'Enter a 5-digit US ZIP code.' })
-      await save({ zip, picks: {} })
+        return res.status(400).json(badZip)
+      await save(file, { zip, picks: {} })
     } else {
       const choice = await saved()
       const station = (await stations()).find((s) => s.network === network)
       if (!choice || !station?.options.some((o) => o.id === id))
         return res.status(400).json({ error: 'Choose a station from the list.' })
-      await save({ ...choice, picks: { ...choice.picks, [network]: id } })
+      await save(file, { ...choice, picks: { ...choice.picks, [network]: id } })
     }
     res.json(await stations())
   })

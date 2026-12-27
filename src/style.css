@@ -773,6 +773,14 @@ small,
 .message p {
   margin: 18px 0;
 }
+.access {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 18vh 20px 40px;
+}
+.access > img {
+  width: 64px;
+}
 .spin {
   animation: spin 1s linear infinite;
 }

@@ -1,10 +1,36 @@
 import { useState, type FormEvent } from 'react'
 import { Choice } from './Choice.tsx'
-import { useData } from './data.ts'
+import { get, placeKey, readLocal, useData, type Place } from './data.ts'
 import type { LocalStation } from './sports.ts'
 import { isTv } from './tv.ts'
 
-export function LocalChannels() {
+// Teleboom online has nowhere private to keep a ZIP code, so the device does.
+async function saveHere({ zip, network, id }: Change) {
+  if (zip === '') {
+    localStorage.removeItem(placeKey)
+    return []
+  }
+  const old = readLocal<Place>(placeKey, { zip: '', picks: {} })
+  const place = zip ? { zip, picks: {} } : { ...old, picks: { ...old.picks, [network!]: id! } }
+  const stations = await get<LocalStation[]>('stations', undefined, place)
+  localStorage.setItem(placeKey, JSON.stringify(place))
+  return stations
+}
+
+async function saveOnPc(change: Change): Promise<LocalStation[]> {
+  const response = await fetch('/api/stations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Teleboom': 'tv' },
+    body: JSON.stringify(change),
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error)
+  return result
+}
+
+type Change = { zip?: string; network?: string; id?: string }
+
+export function LocalChannels({ onPc }: { onPc: boolean }) {
   const { data, error: failed, retry } = useData<LocalStation[]>('stations')
   const [changed, setChanged] = useState<LocalStation[]>()
   const [zip, setZip] = useState('')
@@ -13,24 +39,19 @@ export function LocalChannels() {
   const stations = changed ?? data
 
   // Buttons stay enabled while saving, or a TV remote would lose its place.
-  async function save(body: object) {
+  async function save(change: Change) {
     if (busy) return
     setError('')
     setBusy(true)
     try {
-      const response = await fetch('/api/stations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Teleboom': 'tv' },
-        body: JSON.stringify(body),
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error)
-      setChanged(result)
+      setChanged(await (onPc ? saveOnPc : saveHere)(change))
       setZip('')
     } catch (e) {
       setError(
         (!(e instanceof TypeError) && e instanceof Error && e.message) ||
-          'Could not save. Check that Teleboom is running on your PC.',
+          (onPc
+            ? 'Could not save. Check that Teleboom is running on your PC.'
+            : 'Could not save. Check your internet connection.'),
       )
     } finally {
       setBusy(false)
@@ -46,8 +67,12 @@ export function LocalChannels() {
   return (
     <div className="local-channels">
       <p>
-        Your ZIP code shows which regional games you get on YouTube TV. It’s saved only on your PC and
-        works on all your devices.
+        Your ZIP code shows which regional games you get on YouTube TV. It’s saved only{' '}
+        {onPc
+          ? 'on your PC and works on all your devices.'
+          : isTv
+            ? 'on this TV.'
+            : 'in this browser.'}
       </p>
       <form className="tv-controls" onSubmit={submit} noValidate={isTv}>
         <input

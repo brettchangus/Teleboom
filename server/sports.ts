@@ -170,10 +170,7 @@ export function readGames(
   })
 }
 
-export function createSports(
-  request: typeof fetch = fetch,
-  stations: () => Promise<Map<string, Local> | undefined> = async () => undefined,
-) {
+export function createSports(request: typeof fetch = fetch) {
   const cache = new Map<string, { expires: number; value: Promise<Event[]> }>()
   function day({ path, query = '' }: League, date: string, ttl: number) {
     const url = base + path + '/scoreboard?dates=' + date + query
@@ -189,9 +186,11 @@ export function createSports(
     cache.set(url, { expires: Date.now() + ttl, value })
     return value
   }
-  return async (sport: Sport): Promise<{ games: Game[]; local: boolean }> => {
+  return async (
+    sport: Sport,
+    stations?: () => Promise<Map<string, Local> | undefined>,
+  ): Promise<{ games: Game[]; local: boolean }> => {
     const dates = scheduleDates()
-    const local = await stations()
     const lists = await Promise.all(
       leagues[sport].map(async (league) => {
         const found = await Promise.allSettled(
@@ -200,11 +199,14 @@ export function createSports(
         )
         if (found[0].status === 'rejected')
           throw new ApiError(502, 'Could not load games. Please try again.')
-        return found.flatMap((result) => 
-          result.status === 'fulfilled' ? readGames(result.value, sport, league.name, local) : [],
-        )
+        const events = found.map((result) => (result.status === 'fulfilled' ? result.value : []))
+        return (local?: Map<string, Local>) =>
+          events.flatMap((list) => readGames(list, sport, league.name, local))
       }),
     )
-    return { games: lists.flat(), local: !!local }
+    const games = lists.flatMap((read) => read())
+    // Station listings are a large download. Only split games need them.
+    const local = games.some((game) => game.oneOf) ? await stations?.() : undefined
+    return { games: local ? lists.flatMap((read) => read(local)) : games, local: !!local }
   }
 }

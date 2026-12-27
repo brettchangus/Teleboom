@@ -121,8 +121,8 @@ export function api(
   const router = express.Router()
   const live = token || apiKey ? createTmdb(token, apiKey) : null
   const lookup = createEpisodeLookup()
-  const stations = localTV ? createStations() : undefined
-  const games = createSports(fetch, stations?.local)
+  const stations = createStations(localTV ? {} : { file: null })
+  const games = createSports()
   const watchCache = new Map<string, { expires: number; value: WatchLinks }>()
   async function links(
     type: Medium,
@@ -187,8 +187,8 @@ export function api(
     if (verifiedNetflix[key]) return verifiedNetflix[key]
     return live ? netflixId(type, await live.titleLinks(type, id)) : sampleNetflix[key]
   }
-  if (stations) {
-    router.use('/stations', stations.router)
+  router.use('/stations', stations.router)
+  if (localTV) {
     router.use(
       '/lg',
       lgRouter(
@@ -312,7 +312,7 @@ export function api(
   router.get('/sports/:sport', async (req, res) => {
     const { sport } = req.params
     if (!isSport(sport)) throw new ApiError(404, 'Unknown sport.')
-    res.json(await games(sport))
+    res.json(await games(sport, () => stations.local(req)))
   })
   router.get('/person/:id', async (req, res) => {
     const { id } = req.params

@@ -40,6 +40,7 @@ import {
   type Genre,
 } from './genres.ts'
 import { get, readLocal, useData, useLocal, usePages } from './data.ts'
+import { AccessCode } from './AccessCode.tsx'
 import { Settings } from './Settings.tsx'
 import { TvTestPage } from './TvConnectionTest.tsx'
 import { isTv, startRemote } from './tv.ts'
@@ -608,7 +609,7 @@ function App({ config }: { config: Config }) {
             pick={pickSport}
             setMineOnly={setMineOnly}
             settings={() => go('settings')}
-            canLocate={config.localTV && region === 'US'}
+            canLocate={region === 'US'}
           />
         ) : (
           <Browse
@@ -678,7 +679,8 @@ function App({ config }: { config: Config }) {
 }
 
 function Root() {
-  const { data, error, retry } = useData<Config>('config')
+  const { data, error, status, retry } = useData<Config>('config')
+  if (error && status === 401) return <AccessCode message={error} retry={retry} />
   return error ? <Failure error={error} retry={retry} /> : data ? <App config={data} /> : <Loading />
 }
 const tvTest = new URLSearchParams(location.search).get('view') === 'tv-test'

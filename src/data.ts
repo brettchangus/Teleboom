@@ -1,15 +1,37 @@
 import { useEffect, useState } from 'react'
 import { merge, type Results, type Title } from './catalog.ts'
 
-export async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch('/api/' + url, { signal })
+// Teleboom online keeps these on each device. On a home PC they're never set.
+export const codeKey = 'teleboom.code'
+export const placeKey = 'teleboom.place'
+export type Place = { zip: string; picks: Record<string, string> }
+
+export class RequestError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+export async function get<T>(
+  url: string,
+  signal?: AbortSignal,
+  place = readLocal<Place | null>(placeKey, null),
+): Promise<T> {
+  const headers: Record<string, string> = {}
+  const code = readLocal(codeKey, '')
+  if (code) headers['X-Teleboom-Code'] = encodeURIComponent(code)
+  // Headers keep the ZIP code out of addresses, which servers often log.
+  if (place && /^(stations|sports\/)/.test(url)) headers['X-Teleboom-Place'] = JSON.stringify(place)
+  const res = await fetch('/api/' + url, { signal, headers })
   const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Could not load data.')
+  if (!res.ok) throw new RequestError(data.error ?? 'Could not load data.', res.status)
   return data as T
 }
 
 export function useData<T>(url: string | null) {
-  const [result, set] = useState<{ url: string; data?: T; error?: string }>()
+  const [result, set] = useState<{ url: string; data?: T; error?: string; status?: number }>()
   const [attempt, retry] = useState(0)
   useEffect(() => {
     if (!url) return
@@ -19,7 +41,7 @@ export function useData<T>(url: string | null) {
         if (!controller.signal.aborted) set({ url, data })
       })
       .catch((e) => {
-        if (!controller.signal.aborted) set({ url, error: e.message })
+        if (!controller.signal.aborted) set({ url, error: e.message, status: e.status })
       })
     return () => controller.abort()
   }, [url, attempt])

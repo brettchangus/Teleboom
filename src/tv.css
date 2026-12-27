@@ -192,6 +192,11 @@
 .tv-app .local-channels input {
   scroll-margin-top: 220px;
 }
+/* Leave room below to scroll the box above the TV's keyboard. */
+.tv-app .access {
+  max-width: 760px;
+  padding: 60px 20px 60vh;
+}
 /* While the TV's keyboard covers the lower half, move search to the top. */
 .tv-app.typing header,
 .tv-app.typing .hero h1,
