@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, LoaderCircle, ScanLine, Tv } from 'lucide-react'
-import { encode } from 'uqr'
+import { Qr } from './Qr.tsx'
 import { key, type Title } from './catalog.ts'
 import { get, useData, useLocal } from './data.ts'
 import { Choice } from './Choice.tsx'
@@ -40,18 +40,6 @@ function message(error: unknown) {
 
 // The code stays in the URL fragment, which browsers don't send to the server.
 const connectHash = '#connect='
-
-function ConnectQr({ url }: { url: string }) {
-  const { size, data } = encode(url, { border: 4 })
-  const path = data
-    .flatMap((row, y) => row.map((dark, x) => (dark ? 'M' + x + ' ' + y + 'h1v1h-1z' : '')))
-    .join('')
-  return (
-    <svg className="qr" viewBox={'0 0 ' + size + ' ' + size} role="img" aria-label="Phone connection QR code">
-      <path d={path} />
-    </svg>
-  )
-}
 
 function BrowserControls({ status, refresh }: { status: Status; refresh: () => void }) {
   const [code, setCode] = useState('')
@@ -160,7 +148,10 @@ function BrowserControls({ status, refresh }: { status: Status; refresh: () => v
           {code && (
             <div role="status">
               <p>Scan with your phone’s camera within 5 minutes. Each code connects one phone.</p>
-              <ConnectQr url={status.homeUrl + '/?view=settings' + connectHash + code} />
+              <Qr
+                label="Phone connection QR code"
+                url={status.homeUrl + '/?view=settings' + connectHash + code}
+              />
             </div>
           )}
         </>

@@ -39,8 +39,9 @@ import {
   type Award,
   type Genre,
 } from './genres.ts'
-import { get, readLocal, useData, useLocal, usePages } from './data.ts'
-import { AccessCode } from './AccessCode.tsx'
+import { get, readLocal, signedOut, useData, useLocal, usePages } from './data.ts'
+import { readArrival, tvLink } from './account.ts'
+import { ApproveTv, SignIn } from './SignIn.tsx'
 import { Settings } from './Settings.tsx'
 import { TvTestPage } from './TvConnectionTest.tsx'
 import { isTv, startRemote } from './tv.ts'
@@ -678,9 +679,43 @@ function App({ config }: { config: Config }) {
   )
 }
 
+const arrived = readArrival(location.hash)
+const scanned = /^#tv=([\w-]{43})$/.exec(location.hash)?.[1]
+if (scanned) tvLink.set(scanned)
+// Keep sign-in links out of the address bar and history.
+if (arrived || scanned) history.replaceState(null, '', location.pathname + location.search)
+
 function Root() {
   const { data, error, status, retry } = useData<Config>('config')
-  if (error && status === 401) return <AccessCode message={error} retry={retry} />
+  const [arrival, setArrival] = useState(arrived)
+  const [tv, setTv] = useState(scanned ?? tvLink.get())
+  const again = useRef(retry)
+  again.current = retry
+  useEffect(() => {
+    const check = () => again.current()
+    window.addEventListener(signedOut, check)
+    return () => window.removeEventListener(signedOut, check)
+  }, [])
+  if (arrival || (error && status === 401))
+    return (
+      <SignIn
+        arrival={arrival}
+        done={() => {
+          setArrival(undefined)
+          retry()
+        }}
+      />
+    )
+  if (tv && data && !data.localTV)
+    return (
+      <ApproveTv
+        id={tv}
+        done={() => {
+          tvLink.set('')
+          setTv('')
+        }}
+      />
+    )
   return error ? <Failure error={error} retry={retry} /> : data ? <App config={data} /> : <Loading />
 }
 const tvTest = new URLSearchParams(location.search).get('view') === 'tv-test'

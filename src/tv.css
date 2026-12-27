@@ -194,8 +194,33 @@
 }
 /* Leave room below to scroll the box above the TV's keyboard. */
 .tv-app .access {
-  max-width: 760px;
-  padding: 60px 20px 60vh;
+  max-width: 860px;
+  padding: 40px 20px 60vh;
+}
+.tv-app .sign-in-ways {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 70px;
+  align-items: start;
+}
+.tv-app .access h1 {
+  font-size: 48px;
+}
+.tv-app .sign-in input {
+  scroll-margin-top: 90px;
+}
+.tv-app .sign-in input:focus {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.tv-app .tv-link {
+  margin-top: 24px;
+}
+.tv-app .tv-link .qr {
+  width: 100%;
+}
+.tv-app .tv-link strong {
+  display: block;
+  margin-top: 6px;
 }
 /* While the TV's keyboard covers the lower half, move search to the top. */
 .tv-app.typing header,

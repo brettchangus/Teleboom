@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import test, { type TestContext } from 'node:test'
 import express, { type RequestHandler } from 'express'
-import { requireCode } from '../server/access.ts'
+import { accounts, type Identity, type Store } from '../server/accounts.ts'
 import { createSports, scheduleDates } from '../server/sports.ts'
 import { createStations } from '../server/stations.ts'
+import { newTvLink, readArrival } from '../src/account.ts'
 import type { LocalStation } from '../src/sports.ts'
 
 async function serve(t: TestContext, ...handlers: RequestHandler[]) {
@@ -14,17 +15,120 @@ async function serve(t: TestContext, ...handlers: RequestHandler[]) {
   return 'http://127.0.0.1:' + (server.address() as AddressInfo).port
 }
 
-test('an online copy needs its access code', async (t) => {
-  const ok: RequestHandler = (_req, res) => void res.json({ ok: true })
-  const status = async (url: string, code?: string) =>
-    (await fetch(url, { headers: code ? { 'X-Teleboom-Code': encodeURIComponent(code) } : {} })).status
-  const url = await serve(t, requireCode('blue café 42', true), ok)
-  assert.equal(await status(url), 401)
-  assert.equal(await status(url, 'blue cafe 42'), 401)
-  assert.equal(await status(url, 'blue café 42'), 200)
-  // Live data is never open to everyone by accident. The sample catalog can be.
-  assert.equal(await status(await serve(t, requireCode(undefined, true), ok), 'any'), 503)
-  assert.equal(await status(await serve(t, requireCode(undefined, false), ok)), 200)
+function memoryStore() {
+  const records = new Map<string, object>()
+  const store: Store = {
+    get: async (key) => records.get(key) ?? null,
+    set: async (key, value) => void records.set(key, value),
+    delete: async (key) => void records.delete(key),
+  }
+  return { records, store }
+}
+const ann = { id: 'ann-id', email: 'ann@example.com' }
+
+async function accountSite(t: TestContext) {
+  const { records, store } = memoryStore()
+  const state = { time: 0, inviteOnly: true, exists: true as boolean | undefined, lookups: 0 }
+  const identity: Identity = {
+    inviteOnly: async () => state.inviteOnly,
+    verify: async (token) => (token === 'ann-token' ? ann : undefined),
+    exists: async () => (state.lookups++, state.exists),
+  }
+  // A new copy each time, since Netlify can start several.
+  const open = async () => {
+    const { router, required } = accounts(store, identity, () => state.time)
+    const app = express().use('/session', router).use(required, (_req, res) => void res.json({ ok: true }))
+    const url = await serve(t, app)
+    return async (method: string, path: string, options: { cookie?: string; token?: string; body?: object; header?: string } = {}) => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (options.header !== '') headers['X-Teleboom'] = options.header ?? 'account'
+      if (options.cookie) headers.Cookie = 'other=1; ' + options.cookie
+      if (options.token) headers.Authorization = 'Bearer ' + options.token
+      const body = method === 'GET' ? undefined : JSON.stringify(options.body ?? {})
+      const res = await fetch(url + path, { method, headers, body })
+      const set = res.headers.get('set-cookie') ?? ''
+      return { status: res.status, body: await res.json(), set, cookie: set.split(';')[0] }
+    }
+  }
+  return { records, state, open }
+}
+
+test('online, only a verified account gets a session', async (t) => {
+  const { records, state, open } = await accountSite(t)
+  const call = await open()
+  assert.equal((await call('GET', '/')).status, 401)
+  assert.equal((await call('POST', '/session', { token: 'wrong' })).status, 401)
+  assert.equal((await call('POST', '/session', { token: 'ann-token', header: '' })).status, 403)
+  state.inviteOnly = false
+  assert.equal((await call('POST', '/session', { token: 'ann-token' })).status, 503)
+  assert.equal(records.size, 0)
+  state.inviteOnly = true
+  const { status, set, cookie } = await call('POST', '/session', { token: 'ann-token' })
+  assert.equal(status, 200)
+  assert.match(set, /^__Host-teleboom=[\w-]{43}; .*Path=\/.*HttpOnly; Secure; SameSite=Lax/)
+  assert.equal((await call('GET', '/', { cookie })).status, 200)
+  assert.equal((await call('GET', '/', { cookie: cookie.slice(0, -1) })).status, 401)
+  assert.deepEqual((await call('GET', '/session', { cookie })).body, { email: ann.email })
+  // What's stored can't be used to sign in.
+  const secret = cookie.split('=')[1]
+  assert.ok(!JSON.stringify([...records]).includes(secret))
+  await call('DELETE', '/session', { cookie })
+  assert.equal((await call('GET', '/', { cookie })).status, 401)
+  assert.equal(records.size, 0)
+})
+
+test('online, a session lasts while the account exists', async (t) => {
+  const { records, state, open } = await accountSite(t)
+  const { cookie } = await (await open())('POST', '/session', { token: 'ann-token' })
+  const day = 24 * 3_600_000
+  const visit = async () => (await open())('GET', '/', { cookie })
+  assert.equal((await visit()).set, '')
+  assert.equal(state.lookups, 0)
+  for (let i = 0; i < 3; i++) {
+    state.time += 100 * day
+    const { status, set } = await visit()
+    assert.equal(status, 200)
+    assert.match(set, /Max-Age=15552000/)
+  }
+  // Netlify being unavailable doesn't sign anyone out.
+  state.exists = undefined
+  state.time += day
+  assert.equal((await visit()).status, 200)
+  state.exists = false
+  assert.equal((await visit()).status, 401)
+  assert.equal(records.size, 0)
+})
+
+test('a phone signs in the TV that made the QR code', async (t) => {
+  const { records, state, open } = await accountSite(t)
+  const call = await open()
+  const { cookie } = await call('POST', '/session', { token: 'ann-token' })
+  const { secret, id } = await newTvLink()
+  const claim = () => call('POST', '/session/tv/claim', { body: { secret } })
+  assert.deepEqual((await claim()).body, { ready: false })
+  assert.equal((await call('POST', '/session/tv', { body: { id } })).status, 401)
+  assert.equal((await call('POST', '/session/tv', { cookie, body: { id: 'short' } })).status, 400)
+  assert.equal((await call('POST', '/session/tv', { cookie, body: { id } })).status, 200)
+  // Reading the QR code isn't enough to claim the sign-in.
+  assert.deepEqual((await call('POST', '/session/tv/claim', { body: { secret: id } })).body, { ready: false })
+  const claimed = await claim()
+  assert.deepEqual(claimed.body, { ready: true })
+  assert.notEqual(claimed.cookie, cookie)
+  assert.equal((await call('GET', '/', { cookie: claimed.cookie })).status, 200)
+  assert.deepEqual((await claim()).body, { ready: false })
+  await call('POST', '/session/tv', { cookie, body: { id } })
+  state.time += 11 * 60_000
+  assert.deepEqual((await claim()).body, { ready: false })
+  assert.ok(![...records.keys()].some((key) => key.startsWith('tv/')))
+})
+
+test('sign-in links are recognized', () => {
+  assert.deepEqual(readArrival('#access_token=a.b&expires_in=3600'), { type: 'token', token: 'a.b' })
+  assert.deepEqual(readArrival('#invite_token=abc'), { type: 'invite', token: 'abc' })
+  assert.deepEqual(readArrival('#recovery_token=abc'), { type: 'recovery', token: 'abc' })
+  const refused = readArrival('#error=access_denied&error_description=Signups+not+allowed+for+this+instance')
+  assert.match(refused?.type === 'failed' ? refused.message : '', /hasn’t been invited/)
+  for (const hash of ['', '#connect=abc', '#tv=abc']) assert.equal(readArrival(hash), undefined)
 })
 
 test('online, each device sends its own ZIP code and nothing is saved', async (t) => {
@@ -95,20 +199,29 @@ test('station listings load only when games are split', async () => {
 test('the Netlify function answers API requests', async (t) => {
   const saved = { ...process.env }
   t.after(() => void (process.env = saved))
-  delete process.env.TMDB_READ_TOKEN
   delete process.env.TMDB_API_KEY
-  process.env.TELEBOOM_ACCESS_CODE = 'open sesame'
-  const { handler } = await import('../netlify/functions/api.ts')
-  const call = async (path: string, headers = {}, queryStringParameters = {}) => {
-    const event = { httpMethod: 'GET', path, headers, queryStringParameters, body: null, isBase64Encoded: false }
-    const { statusCode, body } = (await handler(event, {})) as { statusCode: number; body: string }
-    return { statusCode, body: JSON.parse(body) }
+  delete process.env.TMDB_READ_TOKEN
+  const site = 'https://teleboom.example/api/'
+  const open = (await import('../netlify/functions/api.ts')).default
+  const call = async (path: string, options?: RequestInit) => {
+    const res = await open(new Request(site + path, options))
+    assert.equal(res.headers.get('cache-control'), 'private, no-store')
+    return { status: res.status, body: await res.json() }
   }
-  const code = { 'x-teleboom-code': 'open%20sesame' }
-  assert.equal((await call('/api/config')).statusCode, 401)
-  assert.deepEqual((await call('/api/config', code)).body.localTV, false)
-  const found = await call('/api/catalog', code, { query: 'severance', type: 'all' })
+  // Without a TMDB token there's only the sample catalog, which is open to all.
+  assert.equal((await call('config')).body.localTV, false)
+  const found = await call('catalog?query=severance&type=all')
   assert.equal(found.body.items[0].title, 'Severance')
   // TV pairing is only for a PC on the same network as the TV.
-  assert.equal((await call('/api/lg', code)).statusCode, 404)
+  assert.equal((await call('lg')).status, 404)
+  assert.equal((await call('session')).status, 401)
+  const post = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
+  assert.equal((await call('session/tv', post)).status, 403)
+
+  process.env.TMDB_READ_TOKEN = 'simulated'
+  // A different address loads a fresh copy that sees the token.
+  const live = '../netlify/functions/api.ts?live'
+  const closed = (await import(live)).default as typeof open
+  for (const path of ['config', 'catalog?query=severance', 'sports/nfl', 'stations'])
+    assert.equal((await closed(new Request(site + path))).status, 401)
 })

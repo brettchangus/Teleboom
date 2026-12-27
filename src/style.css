@@ -781,6 +781,53 @@ small,
 .access > img {
   width: 64px;
 }
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+}
+.sign-in input {
+  flex: none;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  color: white;
+  background: #ffffff0d;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+}
+.sign-in input:focus {
+  border-color: var(--accent);
+}
+.sign-in .action,
+.sign-in .outline {
+  justify-content: center;
+  width: 100%;
+}
+.sign-in .outline {
+  height: 48px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.text-button {
+  padding: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.text-button:hover {
+  color: white;
+}
+.tv-code,
+.tv-link strong {
+  color: white;
+  font-size: 30px;
+  letter-spacing: 0.14em;
+}
+.account p {
+  overflow-wrap: anywhere;
+}
 .spin {
   animation: spin 1s linear infinite;
 }

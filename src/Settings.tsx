@@ -5,6 +5,7 @@ import { Choice } from './Choice.tsx'
 import { isTv, opensApps } from './tv.ts'
 import { LgSettings } from './LgTv.tsx'
 import { LocalChannels } from './LocalChannels.tsx'
+import { AccountCard } from './SignIn.tsx'
 import { TvConnectionTest } from './TvConnectionTest.tsx'
 
 type SettingsProps = {
@@ -102,6 +103,7 @@ export function Settings({
             />
             {region === 'US' && <LocalChannels onPc={config.localTV} />}
           </section>
+          {!config.localTV && !config.sample && <AccountCard />}
           {!isTv && <TvConnectionTest />}
         </div>
       </div>

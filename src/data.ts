@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { merge, type Results, type Title } from './catalog.ts'
 
-// Teleboom online keeps these on each device. On a home PC they're never set.
-export const codeKey = 'teleboom.code'
+// Teleboom online keeps this on each device. On a home PC it's never set.
 export const placeKey = 'teleboom.place'
 export type Place = { zip: string; picks: Record<string, string> }
+
+// Sent when this device's sign-in has ended.
+export const signedOut = 'teleboom:signed-out'
 
 export class RequestError extends Error {
   status: number
@@ -20,12 +22,11 @@ export async function get<T>(
   place = readLocal<Place | null>(placeKey, null),
 ): Promise<T> {
   const headers: Record<string, string> = {}
-  const code = readLocal(codeKey, '')
-  if (code) headers['X-Teleboom-Code'] = encodeURIComponent(code)
   // Headers keep the ZIP code out of addresses, which servers often log.
   if (place && /^(stations|sports\/)/.test(url)) headers['X-Teleboom-Place'] = JSON.stringify(place)
   const res = await fetch('/api/' + url, { signal, headers })
   const data = await res.json()
+  if (res.status === 401 && url !== 'config') window.dispatchEvent(new Event(signedOut))
   if (!res.ok) throw new RequestError(data.error ?? 'Could not load data.', res.status)
   return data as T
 }

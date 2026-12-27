@@ -180,10 +180,15 @@ The React client calls the Express server through same-origin `/api` routes. A s
 Online, Teleboom works on your phone, computer and [LG TV](#install-the-app-on-an-lg-tv) without a PC running at home.
 
 1. Connect the repository to a Netlify project. [netlify.toml](netlify.toml) builds the client into `dist/` and runs the Express API as one [Netlify Function](https://docs.netlify.com/build/functions/overview/).
-2. In the project’s environment variables, add `TMDB_READ_TOKEN` and `TELEBOOM_ACCESS_CODE`, then deploy. Choose a long code that’s easy to type with a TV remote, such as four random words. Deploy again after changing either one. Never commit them.
-3. Open the site and enter the code. Each device asks once.
+2. In the project’s environment variables, add `TMDB_READ_TOKEN`. Never commit it.
+3. Turn on [Netlify Identity](https://docs.netlify.com/manage/security/secure-access-to-sites/identity/overview/) for the project and set **Registration** to **Invite only**. Teleboom refuses sign-ins until you do, so strangers can’t use up your TMDB and Netlify allowances. For **Continue with Google**, add Google under **External providers**.
+4. Deploy, then invite people from the project’s **Identity** page, starting with yourself. The email opens Teleboom, where they choose a password or continue with Google.
 
-The code keeps strangers from using up your TMDB and Netlify allowances. Without it, a site with a TMDB token refuses every request. A site without a token shows the sample catalog to anyone.
+On the TV, type an email and password with the remote, or scan the QR code and approve the sign-in on a phone. Google sign-in needs the phone, because Google blocks it inside TV apps.
+
+Each device stays signed in for 180 days after it was last used. Sign out under **Settings → Account**. After you delete someone from **Identity**, their devices are signed out within about an hour. Sessions are kept in [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) with the person’s email and a hash of the device’s key.
+
+Teleboom on a home PC doesn’t use accounts. An online copy without a TMDB token shows the sample catalog to anyone.
 
 Each device keeps its own ZIP code and sends it only with sports and station requests. The site never stores it. The first Sports page after a quiet spell takes a few seconds longer when it needs station listings.
 

@@ -20,6 +20,8 @@
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.6",
+    "@netlify/blobs": "^11.1.15",
+    "@netlify/identity": "^2.0.1",
     "express": "^5.1.0",
     "lucide-react": "^0.562.0",
     "react": "^19.2.0",
