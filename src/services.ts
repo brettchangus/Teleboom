@@ -157,7 +157,9 @@ export function offersFor(offers: Offer[], prefs: Preferences) {
       visible.push({ ...offer, kind: 'included', name: match.name, logo: match.logo })
     }
   }
-  return sortOffers(visible)
+  // YouTube TV often has commercials, so it comes after the other subscriptions.
+  const last = (o: Offer) => Number(o.kind === 'included' && subscription(o)?.key === 'youtube-tv')
+  return sortOffers(visible.toSorted((a, b) => last(a) - last(b)))
 }
 
 export function matchesCollection(t: Title, collection: Collection) {

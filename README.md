@@ -72,7 +72,7 @@ In **Settings**, select Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or A
 | **My Subscriptions** | Titles included with your selected plans. This switch starts on for browsing and your watchlist. Turn it off to see everything. Searching by title always looks everywhere. Separate add-on channels, store rentals and purchases do not qualify. |
 | **Free Services** | Free and ad-supported offers. Some services, such as Kanopy, may require a library card or account. |
 
-Open a title for its trailer, cast, synopsis and viewing options. **More like this** lists similar titles, with the ones on your subscriptions first. Select a cast member to see their other movies and shows. Trailers play from YouTube. Trailers and cast pages need live search. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
+Open a title for its trailer, cast, synopsis and viewing options. YouTube TV is listed after your other subscriptions because it often has commercials. **More like this** lists similar titles, with the ones on your subscriptions first. Select a cast member to see their other movies and shows. Trailers play from YouTube. Trailers and cast pages need live search. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
 
 Stars are TMDB user scores. A title’s details also show its **IMDb** rating, from the [ratings file](https://data.imdb.com/non-commercial-datasets/) IMDb publishes daily for personal, non-commercial use. The server downloads the file (about 9 MB) when you first open a title, then once a day while it’s running.
 

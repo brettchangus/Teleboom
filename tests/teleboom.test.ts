@@ -719,6 +719,16 @@ test('Apple TV includes the direct subscription and excludes the store and add-o
   assert.equal(offersFor([{ kind: 'flatrate', name: 'Apple TV+' }], prefs)[0].kind, 'included')
 })
 
+test('YouTube TV comes last among the subscriptions', () => {
+  const names = (keys: string[]) =>
+    offersFor(
+      ['YouTube TV', 'Hulu', 'HBO Max', 'Disney Plus'].map((name) => ({ kind: 'flatrate', name })),
+      { ...defaults, subscriptions: keys },
+    ).map((o) => o.name)
+  assert.deepEqual(names(['youtube-tv', 'hbo', 'disney']), ['HBO MAX', 'Disney+', 'YouTube TV', 'Hulu'])
+  assert.deepEqual(names(['youtube-tv']), ['YouTube TV', 'Hulu', 'HBO Max', 'Disney Plus'])
+})
+
 test('mixed offers respect opt-in and never change the cached TMDB result', () => {
   const data = {
     results: {
