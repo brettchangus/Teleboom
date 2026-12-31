@@ -3,7 +3,10 @@ import { Settings as Gear, SearchX, Tv } from 'lucide-react'
 import { get } from './data.ts'
 import { services } from './services.ts'
 import {
+  dayOf,
+  findGames,
   groupGames,
+  hasListing,
   onSubscriptions,
   sportNames,
   sports,
@@ -36,7 +39,7 @@ function useGames(wanted: Sport[]) {
     const controller = new AbortController()
     function load() {
       if (document.hidden) return
-      for (const sport of names.split(',') as Sport[]) {
+      for (const sport of names.split(',').filter(Boolean) as Sport[]) {
         get<{ games: Game[]; local: boolean }>('sports/' + sport, controller.signal)
           .then((list) => update((old) => ({ ...old, [sport]: list })))
           .catch((e) => {
@@ -66,6 +69,65 @@ function useGames(wanted: Sport[]) {
       retry(attempt + 1)
     },
   }
+}
+
+// Search looks through every sport, so it reuses the schedules for a while.
+const schedules = new Map<Sport, { expires: number; games: Promise<Game[]> }>()
+function schedule(sport: Sport) {
+  const saved = schedules.get(sport)
+  if (saved && saved.expires > Date.now()) return saved.games
+  const games = get<{ games: Game[] }>('sports/' + sport).then((list) => list.games)
+  games.catch(() => schedules.delete(sport))
+  schedules.set(sport, { expires: Date.now() + 5 * 60_000, games })
+  return games
+}
+
+// Titles don't wait for these, and still appear if games can't be loaded.
+export function useSchedules(wanted: boolean) {
+  const [lists, update] = useState<Partial<Record<Sport, Game[]>>>({})
+  useEffect(() => {
+    if (!wanted) return
+    let current = true
+    for (const sport of sportNames)
+      schedule(sport)
+        .then((games) => current && update((old) => ({ ...old, [sport]: games })))
+        .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [wanted])
+  return sportNames.flatMap((sport) => lists[sport] ?? []).filter(hasListing)
+}
+
+const firstGames = 3
+export function GameResults({ query }: { query: string }) {
+  const [all, showAll] = useState(false)
+  const found = findGames(useSchedules(true), query)
+  // Keep the scores current for just the sports that match.
+  const { games, local } = useGames(sportNames.filter((name) => found.some((g) => g.sport === name)))
+  const latest = new Map(games.map((game) => [game.id, game]))
+  if (!found.length) return null
+  return (
+    <section className="games game-results">
+      <h2>Games</h2>
+      <div>
+        {found.slice(0, all ? undefined : firstGames).map((game) => (
+          <GameCard
+            key={game.id}
+            game={latest.get(game.id) ?? game}
+            shown={game.services}
+            local={local}
+            dated
+          />
+        ))}
+      </div>
+      {found.length > firstGames && !all && (
+        <button className="outline" onClick={() => showAll(true)}>
+          Show all {found.length} games
+        </button>
+      )}
+    </section>
+  )
 }
 
 function Service({ service, game }: { service: GameService; game: Game }) {
@@ -118,10 +180,11 @@ function Service({ service, game }: { service: GameService; game: Game }) {
   )
 }
 
-function When({ game }: { game: Matchup }) {
+export function When({ game, dated }: { game: Matchup; dated?: boolean }) {
   if (game.live) return <b>{game.status || 'Live'}</b>
   return (
     <time dateTime={game.start}>
+      {dated && dayOf(game.start) + ' · '}
       {game.timeSet
         ? new Date(game.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
         : 'Time to be decided'}
@@ -129,12 +192,22 @@ function When({ game }: { game: Matchup }) {
   )
 }
 
-function GameCard({ game, shown, local }: { game: Game; shown: GameService[]; local: boolean }) {
+function GameCard({
+  game,
+  shown,
+  local,
+  dated,
+}: {
+  game: Game
+  shown: GameService[]
+  local: boolean
+  dated?: boolean
+}) {
   return (
     <article className="game">
       <div className="game-head">
         <span>{game.league}</span>
-        {!game.oneOf && <When game={game} />}
+        {!game.oneOf ? <When game={game} dated={dated} /> : dated && <time>{dayOf(game.start)}</time>}
       </div>
       {game.teams.map((team, i) => (
         <div className="team" key={i}>
@@ -195,8 +268,7 @@ export function Sports({
   const { games, local, loading, error, retry } = useGames(sport ? [sport] : sportNames)
   const listed = games
     .map((game) => ({ game, shown: mineOnly ? onSubscriptions(game, prefs) : game.services }))
-    // Hundreds of college games are only on conference sites.
-    .filter(({ game, shown }) => shown.length || (!mineOnly && game.sport !== 'college'))
+    .filter(({ game, shown }) => shown.length || (!mineOnly && hasListing(game)))
   const shownFor = new Map(listed.map(({ game, shown }) => [game, shown]))
   const groups = groupGames(listed.map(({ game }) => game))
   const setup = mineOnly && !prefs.subscriptions.length

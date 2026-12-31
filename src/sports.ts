@@ -1,3 +1,4 @@
+import { words } from './catalog.ts'
 import type { Preferences } from './services.ts'
 
 // In the order they are listed.
@@ -86,12 +87,47 @@ export function onSubscriptions(game: Game, prefs: Preferences) {
   return game.services.filter((s) => s.key && prefs.subscriptions.includes(s.key))
 }
 
-const order = (game: Game) => sportNames.indexOf(game.sport)
-// Live games first, then a group for each day. Leagues keep their order in each.
-export function groupGames(games: Game[], now = new Date()) {
+// Hundreds of college games are only on conference sites.
+export const hasListing = (game: Game) => game.services.length > 0 || game.sport !== 'college'
+
+const played = { nfl: 'football', nba: 'basketball', mlb: 'baseball', nhl: 'hockey', college: '' }
+const fillers = ['game', 'games', 'vs', 'v', 'at']
+// Games whose teams, league or event have words starting with each word of the
+// search. Live games come first, then the soonest.
+export function findGames(games: Game[], query: string, whole = false) {
+  const terms = words(query)
+    .split(' ')
+    .filter((word) => !fillers.includes(word))
+  if (terms.join('').length < 3) return []
+  return games
+    .filter((game) => {
+      const about = [game.league, sports[game.sport], played[game.sport], game.note ?? '']
+      return (game.oneOf ?? [game]).some(({ teams }) => {
+        const names = words(
+          [...about, ...teams.flatMap((team) => [team.name, team.short])].join(' '),
+        ).split(' ')
+        return terms.every((term) =>
+          names.some((name) => (whole ? name === term : name.startsWith(term))),
+        )
+      })
+    })
+    .sort((a, b) => Number(b.live) - Number(a.live) || a.start.localeCompare(b.start))
+}
+
+// Today, Tomorrow or the date.
+export function dayOf(start: string, now = new Date()) {
   const day = (date: Date) => date.toLocaleDateString('en-US', { dateStyle: 'full' })
   const tomorrow = new Date(now)
   tomorrow.setDate(now.getDate() + 1)
+  const date = new Date(start)
+  if (day(date) === day(now)) return 'Today'
+  if (day(date) === day(tomorrow)) return 'Tomorrow'
+  return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
+const order = (game: Game) => sportNames.indexOf(game.sport)
+// Live games first, then a group for each day. Leagues keep their order in each.
+export function groupGames(games: Game[], now = new Date()) {
   const groups = new Map<string, Game[]>()
   const add = (label: string, game: Game) => groups.set(label, [...(groups.get(label) ?? []), game])
   games
@@ -99,16 +135,7 @@ export function groupGames(games: Game[], now = new Date()) {
     .sort((a, b) => order(a) - order(b) || a.start.localeCompare(b.start))
     .forEach((g) => add('Live now', g))
   const later = games.filter((g) => !g.live).sort((a, b) => a.start.localeCompare(b.start))
-  for (const game of later) {
-    const date = new Date(game.start)
-    const label =
-      day(date) === day(now)
-        ? 'Today'
-        : day(date) === day(tomorrow)
-          ? 'Tomorrow'
-          : date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-    add(label, game)
-  }
+  for (const game of later) add(dayOf(game.start, now), game)
   return [...groups].map(([label, list]) => ({
     label,
     games: label === 'Live now' ? list : list.sort((a, b) => order(a) - order(b)),

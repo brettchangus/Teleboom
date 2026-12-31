@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createSports, readGames, scheduleDates } from '../server/sports.ts'
-import { groupGames, onSubscriptions, servicesFor, type Game } from '../src/sports.ts'
+import { findGames, groupGames, onSubscriptions, servicesFor, type Game } from '../src/sports.ts'
 
 const event = (
   id: string,
@@ -157,6 +157,43 @@ test('live games come first, then days with leagues in order', () => {
       ['Monday, December 28', 'after'],
     ],
   )
+})
+
+test('search finds games by team, league and event, live ones first', () => {
+  const team = (name: string) => ({ name, short: name.split(' ').at(-1)! })
+  const game = (id: string, start: string, names: string[], more: Partial<Game> = {}): Game => ({
+    ...{ id, start, sport: 'nba', league: 'NBA', timeSet: true, live: false, status: '' },
+    ...{ teams: names.map(team), services: [], blackout: false, ...more },
+  })
+  const list = [
+    game('later', '2026-12-31T03:00:00Z', ['Golden State Warriors', 'Dallas Mavericks']),
+    game('soon', '2026-12-30T03:00:00Z', ['Utah Jazz', 'Golden State Warriors']),
+    game('live', '2026-12-31T04:00:00Z', ['Dallas Stars', 'Utah Mammoth'], {
+      ...{ sport: 'nhl', league: 'NHL', live: true },
+    }),
+    game('bowl', '2026-12-31T20:00:00Z', ['SMU', 'UCLA'], {
+      ...{ sport: 'college', league: 'College football', note: 'Sun Bowl' },
+    }),
+    game('split', '2027-01-03T18:00:00Z', [], {
+      ...{ sport: 'nfl', league: 'NFL' },
+      oneOf: [['Dallas Cowboys', 'New York Giants'], ['Miami Dolphins', 'Buffalo Bills']].map(
+        (names) => game('', '2027-01-03T18:00:00Z', names),
+      ),
+    }),
+  ]
+  const ids = (query: string, whole = false) => findGames(list, query, whole).map((g) => g.id)
+  assert.deepEqual(ids('warriors'), ['soon', 'later'])
+  assert.deepEqual(ids('Warriors vs. Mavericks game'), ['later'])
+  assert.deepEqual(ids('dallas'), ['live', 'later', 'split'])
+  assert.deepEqual(ids('sun bowl'), ['bowl'])
+  assert.deepEqual(ids('hockey'), ['live'])
+  assert.deepEqual(ids('football'), ['bowl', 'split'])
+  // Each word has to match the same game.
+  assert.deepEqual(ids('cowboys dolphins'), [])
+  assert.deepEqual(ids('star wars'), [])
+  assert.deepEqual(ids('star'), ['live'])
+  assert.deepEqual(ids('star', true), [])
+  for (const query of ['', 'go', 'games', '!!!']) assert.deepEqual(ids(query), [])
 })
 
 test('schedules follow US Eastern days and survive a missing later day', async () => {

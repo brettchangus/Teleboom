@@ -47,6 +47,16 @@ export function openApp(request?: string | AppRequest) {
   })
 }
 
+let openedAt = 0
+// Selecting a text box again opens the TV's keyboard.
+export function openKeyboard(input: HTMLInputElement) {
+  openedAt = Date.now()
+  input.blur()
+  input.readOnly = false
+  input.focus()
+  input.click()
+}
+
 export type Box = { left: number; top: number; right: number; bottom: number }
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -97,7 +107,7 @@ const controls = 'button:not(:disabled):not(.close):not(.hide-keyboard), input:n
 const strips = '.track, .filter-bar, .hero .genre-links'
 // What to select first on a page or in a window.
 const starts =
-  '.heroes [aria-pressed="true"], .tv-options [aria-current], .tv-watch .action:not(:disabled), main .card .title-link, main .game button, main .service-control, .access input'
+  '.heroes [aria-pressed="true"], .tv-options [aria-current], .tv-watch .action:not(:disabled), main .game-results button, main .card .title-link, main .game button, main .service-control, .access input'
 
 function visible(el: Element) {
   const box = el.getBoundingClientRect()
@@ -120,16 +130,18 @@ export function startRemote() {
     return [...root.querySelectorAll<HTMLElement>(controls)].filter(visible)
   }
   let keyboardUp = false
-  let openedAt = 0
   // When the TV closed its keyboard while the text box stayed selected.
   let closedAt = 0
   // Search moves to the top of the screen while the TV's keyboard is open.
   function raise(input: HTMLInputElement, open: boolean) {
     const search = open && !!input.closest('[role="search"]')
+    // The search box opened from the title bar is already there.
+    const move = search && !input.closest('dialog')
     document.documentElement.classList.toggle('typing', search)
-    if (search) window.scrollTo(0, 0)
+    document.documentElement.classList.toggle('raised', move)
+    if (move) window.scrollTo(0, 0)
     // Keep other text boxes above the keyboard, which covers the lower half.
-    else if (open) input.scrollIntoView({ block: 'start' })
+    else if (open && !search) input.scrollIntoView({ block: 'start' })
   }
   function typingIn(input: Element | null, open: boolean) {
     if (!(input instanceof HTMLInputElement)) return
@@ -280,12 +292,7 @@ export function startRemote() {
     }
     if (e.key === 'Enter' && !e.defaultPrevented && input instanceof HTMLInputElement && !typing) {
       e.preventDefault()
-      // Selecting it again opens the keyboard.
-      openedAt = Date.now()
-      input.blur()
-      input.readOnly = false
-      input.focus()
-      input.click()
+      openKeyboard(input)
       return
     }
     const direction = directions[e.key]

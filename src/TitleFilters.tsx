@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Check, SlidersHorizontal, Star, X } from 'lucide-react'
 import {
   contentGroups,
@@ -56,6 +56,7 @@ export function TitleFilters({
 }) {
   const [expanded, setExpanded] = useState(false)
   const id = useId()
+  const opener = useRef<HTMLButtonElement>(null)
   const { minYear, minRating, maxRuntime, contentRatings = [] } = limits
   const groups = contentGroups.filter((group) => !medium || group[medium].length)
   const selected = groups.filter((group) => contentRatings.includes(group.id))
@@ -69,8 +70,13 @@ export function TitleFilters({
   const year = (minYear?: number) => change({ ...limits, minYear })
   const rating = (minRating?: number) => change({ ...limits, minRating })
   const runtime = (maxRuntime?: number) => change({ ...limits, maxRuntime })
+  function close() {
+    setExpanded(false)
+    opener.current?.focus({ preventScroll: true })
+  }
   const toggle = (
     <button
+      ref={opener}
       className="filter-toggle"
       aria-expanded={expanded}
       aria-controls={id}
@@ -124,6 +130,9 @@ export function TitleFilters({
         {note && <small>{note}</small>}
       </div>
       <div id={id} className="limit-panel" hidden={!expanded}>
+        <button className="limit-close" aria-label="Close filters" title="Close" onClick={close}>
+          <X size={18} />
+        </button>
         <Options label="Release Date" values={releaseYears} selected={minYear} select={year} />
         <Options label="User Rating" values={ratings} selected={minRating} select={rating} />
         {medium !== 'tv' && (

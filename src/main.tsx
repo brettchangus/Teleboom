@@ -9,6 +9,7 @@ import {
   Clapperboard,
   Compass,
   Info,
+  Search,
   SearchX,
   Settings as Gear,
   Tv,
@@ -47,8 +48,8 @@ import { Me } from './Me.tsx'
 import { ApproveTv, SignIn } from './SignIn.tsx'
 import { Settings } from './Settings.tsx'
 import { isTv, startRemote } from './tv.ts'
-import { SearchBox } from './SearchBox.tsx'
-import { Sports } from './Sports.tsx'
+import { SearchBox, SearchDialog } from './SearchBox.tsx'
+import { GameResults, Sports } from './Sports.tsx'
 import { isSport, type Sport } from './sports.ts'
 import { TitleFilters } from './TitleFilters.tsx'
 import { initialPreferences, matchesCollection, preferences, watchParams } from './services.ts'
@@ -159,7 +160,7 @@ function Hero({ go, trending }: { go: Navigate; trending: Title[] }) {
             </>
           )}
         </p>
-        <SearchBox query="" onSearch={(term) => go('search', term)} />
+        <SearchBox onSearch={(term) => go('search', term)} />
         <GenrePills view="discover" go={go} />
         {title && (
           <button
@@ -441,7 +442,6 @@ function Browse({
 
   return (
     <div className="wrap browse">
-      <SearchBox query={query} onSearch={(term) => go('search', term)} />
       <div className="row results-head">
         <h1>{heading}</h1>
         {!fixedCollection && !searching && (
@@ -464,6 +464,7 @@ function Browse({
             </button>
           ))}
       </TitleFilters>
+      {searching && type === 'all' && <GameResults key={query} query={query} />}
       {setupMessage ? (
         <div className="message">
           <Tv size={32} />
@@ -502,12 +503,21 @@ function Browse({
 
 function App({ config }: { config: Config }) {
   const [{ view, query, tab, person, sport }, setRoute] = useState<Route>(route)
-  const focusAfterClear = useRef(false)
+  const [searching, search] = useState(false)
   useEffect(() => {
-    if (!focusAfterClear.current) return
-    focusAfterClear.current = false
-    document.querySelector<HTMLInputElement>('form[role="search"] input')?.focus({ preventScroll: true })
-  }, [view, query])
+    function shortcut(e: KeyboardEvent) {
+      if (
+        e.key !== '/' ||
+        document.querySelector('dialog[open]') ||
+        document.activeElement instanceof HTMLInputElement
+      )
+        return
+      e.preventDefault()
+      search(true)
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [])
   // On a TV, Back returns from a similar title to the one it was opened from.
   const [opened, setOpened] = useState<Title[]>([])
   const open = (item: Title) => setOpened((list) => (isTv ? [...list, item] : [item]))
@@ -536,21 +546,6 @@ function App({ config }: { config: Config }) {
   }, [])
 
   const go: Navigate = (next, term, within) => {
-    // Count consecutive searches so clearing returns to the original browse page
-    // while Back can still step through each individual search.
-    const depth = history.state?.searchDepth ?? (history.state?.fromApp && view === 'search' ? 1 : 0)
-    if (next === 'search' && !term) {
-      focusAfterClear.current = true
-      if (depth) {
-        history.go(-depth)
-      } else {
-        // A directly opened results link has no previous Teleboom page.
-        history.replaceState(null, '', '/')
-        setRoute(route())
-        window.scrollTo(0, 0)
-      }
-      return
-    }
     const pick = isGenre(next) ? 'genre=' + next : isAward(next) ? 'award=' + next : ''
     const path = term
       ? (next === 'person' ? '?person=' : '?q=') + encodeURIComponent(term)
@@ -560,11 +555,9 @@ function App({ config }: { config: Config }) {
           ? '/'
           : '?view=' + next
     if (path === location.pathname + location.search || path === location.search) return
-    const hasOrigin = view !== 'search' || depth > 0
-    const searchDepth = next === 'search' && hasOrigin ? depth + 1 : 0
     // Changing the genre within a tab keeps its filters.
     const limits = tab && (within ?? next) === tab ? history.state?.limits : undefined
-    history.pushState({ fromApp: true, searchDepth, limits }, '', path)
+    history.pushState({ fromApp: true, limits }, '', path)
     setRoute(route())
     window.scrollTo(0, 0)
   }
@@ -577,6 +570,7 @@ function App({ config }: { config: Config }) {
       setOpened([])
       showAbout(false)
       showProfile(false)
+      search(false)
       setRoute(route())
     }
     window.addEventListener('popstate', back)
@@ -628,7 +622,19 @@ function App({ config }: { config: Config }) {
             <img src="/teleboom.svg" alt="" />
             Teleboom
           </a>
-          <nav>{(['discover', 'movie', 'tv', 'sports'] as const).map(navButton)}</nav>
+          <nav>
+            {(['discover', 'movie', 'tv', 'sports'] as const).map(navButton)}
+            <button
+              className="search"
+              aria-label="Search"
+              aria-haspopup="dialog"
+              aria-current={view === 'search' ? 'page' : undefined}
+              onClick={() => search(true)}
+            >
+              <Search />
+              <span>Search</span>
+            </button>
+          </nav>
           {!config.localTV && !config.sample ? (
             <Me page={view} go={go} editing={profile} edit={showProfile} />
           ) : (
@@ -708,6 +714,13 @@ function App({ config }: { config: Config }) {
           {config.sample ? 'Sample catalog' : 'About Teleboom'}
         </button>
       </footer>
+      {searching && (
+        <SearchDialog
+          query={query}
+          onSearch={(term) => go('search', term)}
+          close={() => search(false)}
+        />
+      )}
       {opened.map((item, i) => (
         <TitleDialog
           key={i + key(item)}

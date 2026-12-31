@@ -140,9 +140,6 @@
 .tv-app .browse {
   padding-top: 22px;
 }
-.tv-app .browse form {
-  margin-bottom: 22px;
-}
 .tv-app .results-head {
   margin-bottom: 14px;
 }
@@ -228,9 +225,9 @@
   margin-top: 6px;
 }
 /* While the TV's keyboard covers the lower half, move search to the top. */
-.tv-app.typing header,
-.tv-app.typing .hero h1,
-.tv-app.typing .hero p {
+.tv-app.raised header,
+.tv-app.raised .hero h1,
+.tv-app.raised .hero p {
   display: none;
 }
 .tv-app.typing .suggestions {
@@ -255,6 +252,11 @@
 .tv-app dialog {
   width: 900px;
   max-height: 64vh;
+}
+/* Leaves room beside it for the button that closes the keyboard. */
+.tv-app dialog.search-top {
+  width: 620px;
+  max-height: none;
 }
 .tv-app dialog.menu {
   width: 270px;

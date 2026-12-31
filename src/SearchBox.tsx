@@ -1,11 +1,93 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
-import { Clapperboard, KeyboardOff, Search, X } from 'lucide-react'
+import { Clapperboard, KeyboardOff, Search, Trophy, X } from 'lucide-react'
 import { key, type Title } from './catalog.ts'
 import { useData } from './data.ts'
-import { isTv } from './tv.ts'
+import { useSchedules, When } from './Sports.tsx'
+import { findGames, type Game } from './sports.ts'
+import { isTv, openKeyboard } from './tv.ts'
 import { LibraryContext, Meta } from './Titles.tsx'
 
-export function SearchBox({ query, onSearch }: { query: string; onSearch: (term: string) => void }) {
+function GameOption({ game, term }: { game: Game; term: string }) {
+  const searched = game.teams.find((team) => findGames([{ ...game, teams: [team] }], term).length)
+  const { logo } = searched ?? game.teams[0] ?? {}
+  const services = game.services.map((service) => service.name).join(', ')
+  return (
+    <>
+      {logo ? <img className="team-logo" src={logo} alt="" /> : <Trophy size={19} />}
+      <div>
+        <strong>
+          {game.oneOf ? 'Your local ' + game.league + ' game' : game.teams.map((t) => t.short).join(' at ')}
+        </strong>
+        <div className="meta">
+          <span>
+            <When game={game} dated />
+          </span>
+          {services && <span>{services}</span>}
+        </div>
+      </div>
+    </>
+  )
+}
+
+// The search box at the top of the screen, opened from any page.
+export function SearchDialog({
+  query,
+  onSearch,
+  close,
+}: {
+  query: string
+  onSearch: (term: string) => void
+  close: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = ref.current!
+    el.showModal()
+    const input = el.querySelector('input')!
+    if (isTv) openKeyboard(input)
+    else input.focus()
+    input.select()
+  }, [])
+  function cancel() {
+    // Closing it here returns to whatever was selected before.
+    ref.current!.close()
+    close()
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="search-top"
+      aria-label="Search"
+      onCancel={(e) => {
+        e.preventDefault()
+        cancel()
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) cancel()
+      }}
+    >
+      <SearchBox
+        query={query}
+        onSearch={(term) => {
+          close()
+          onSearch(term)
+        }}
+        opened={close}
+      />
+    </dialog>
+  )
+}
+
+export function SearchBox({
+  query = '',
+  onSearch,
+  opened,
+}: {
+  query?: string
+  onSearch: (term: string) => void
+  // Called when a suggested title opens.
+  opened?: () => void
+}) {
   const { open, params } = useContext(LibraryContext)
   const [value, set] = useState(query)
   const [show, setShow] = useState(false)
@@ -28,7 +110,12 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
   const { data, error } = useData<Title[]>(
     ready ? 'suggestions?' + params + '&' + new URLSearchParams({ query: term }) : null,
   )
-  const items = data ?? []
+  const schedules = useSchedules(term.length >= 3)
+  const found = ready ? findGames(schedules, term).slice(0, 2) : []
+  const titles = (data ?? []).map((title) => ({ id: key(title), title, game: undefined }))
+  const games = found.map((game) => ({ id: game.id, title: undefined, game }))
+  // A team's full name is probably about its games. "Star" is probably a title.
+  const items = findGames(found, term, true).length ? [...games, ...titles] : [...titles, ...games]
   const selected = items[active]
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
@@ -41,30 +128,20 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
   function clear() {
     dismiss()
     set('')
-    if (query) onSearch('')
-    else ref.current?.focus()
+    ref.current?.focus()
   }
-  function choose(item: Title) {
+  function choose({ title }: (typeof items)[number]) {
     dismiss()
-    set(item.title)
-    open(item)
+    // Close the TV's keyboard.
+    if (isTv) ref.current?.blur()
+    // The results start with the matching games.
+    if (!title) return onSearch(value.trim())
+    set(title.title)
+    opened?.()
+    open(title)
   }
 
   const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (
-        e.key !== '/' ||
-        document.querySelector('dialog[open]') ||
-        document.activeElement === ref.current
-      )
-        return
-      e.preventDefault()
-      ref.current?.focus()
-    }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  }, [])
   return (
     <form
       role="search"
@@ -87,9 +164,9 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
         aria-expanded={items.length > 0}
         aria-controls={items.length ? listId : undefined}
         aria-activedescendant={selected ? listId + '-' + active : undefined}
-        aria-label="Search movies and TV shows"
+        aria-label="Search movies, TV shows and sports"
         ref={ref}
-        placeholder="Search movies and TV shows..."
+        placeholder="Search movies, shows, sports..."
         value={value}
         maxLength={150}
         onClick={() => setShow(true)}
@@ -137,20 +214,30 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
       {ready && (
         <div className="suggestions" onMouseDown={(e) => e.preventDefault()}>
           {items.length ? (
-            <div id={listId} ref={list} role="listbox" aria-label="Suggested titles">
+            <div id={listId} ref={list} role="listbox" aria-label="Suggestions">
               {items.map((item, index) => (
                 <div
-                  key={key(item)}
+                  key={item.id}
                   id={listId + '-' + index}
                   role="option"
                   aria-selected={index === active}
                   onClick={() => choose(item)}
                 >
-                  {item.poster ? <img src={item.poster} alt="" /> : <Clapperboard size={19} />}
-                  <div>
-                    <strong>{item.title}</strong>
-                    <Meta item={item} />
-                  </div>
+                  {item.title ? (
+                    <>
+                      {item.title.poster ? (
+                        <img src={item.title.poster} alt="" />
+                      ) : (
+                        <Clapperboard size={19} />
+                      )}
+                      <div>
+                        <strong>{item.title.title}</strong>
+                        <Meta item={item.title} />
+                      </div>
+                    </>
+                  ) : (
+                    <GameOption game={item.game} term={term} />
+                  )}
                 </div>
               ))}
             </div>
@@ -159,8 +246,8 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
               {error
                 ? 'Suggestions unavailable. Press Enter to search.'
                 : !data
-                  ? 'Looking for titles…'
-                  : 'No matching titles.'}
+                  ? 'Searching…'
+                  : 'No matches.'}
             </div>
           )}
         </div>

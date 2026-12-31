@@ -310,6 +310,10 @@ input::placeholder {
   border-radius: 5px;
   object-fit: cover;
 }
+.suggestions .team-logo {
+  height: 34px;
+  object-fit: contain;
+}
 .suggestions [role='option'] > svg {
   justify-self: center;
   color: var(--muted);
@@ -658,10 +662,6 @@ footer button {
 .browse {
   padding: 42px 0 60px;
 }
-.browse form {
-  width: min(660px, 100%);
-  margin-bottom: 40px;
-}
 .hero .genre-links {
   margin-top: 15px;
 }
@@ -778,6 +778,28 @@ small,
   border-radius: 16px;
   padding: 20px;
   margin-top: 15px;
+  position: relative;
+}
+.filters .limit-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+.limit-close + .limit-row {
+  padding-right: 36px;
+}
+.filters .limit-close:hover {
+  background: #ffffff12;
+  color: white;
 }
 .limit-row {
   display: grid;
@@ -955,6 +977,17 @@ dialog {
 dialog::backdrop {
   background: #02020ac9;
   backdrop-filter: blur(6px);
+}
+dialog.search-top {
+  margin: 16px auto auto;
+  width: min(690px, 94%);
+  max-height: none;
+  overflow: visible;
+  background: none;
+  border: none;
+}
+.search-top [role='search'] {
+  width: 100%;
 }
 dialog.menu {
   margin: 0;
@@ -1402,6 +1435,13 @@ select {
   .limit-panel {
     padding: 14px;
   }
+  .filters .limit-close {
+    top: 5px;
+    right: 6px;
+  }
+  .limit-close + .limit-row {
+    padding-right: 0;
+  }
   .limit-row {
     grid-template-columns: 1fr;
     gap: 9px;
@@ -1420,9 +1460,6 @@ select {
   }
   .browse {
     padding-top: 28px;
-  }
-  .browse form {
-    margin-bottom: 26px;
   }
   .switch {
     gap: 7px;
@@ -1797,11 +1834,27 @@ select {
   nav {
     gap: 16px;
   }
+  /* Leave room for the name. */
+  nav .search svg {
+    display: block;
+    width: 22px;
+  }
+  nav .search span {
+    display: none;
+  }
   .bar .brand {
     font-size: 24px;
   }
 }
+@media (min-width: 701px) and (max-width: 740px) {
+  .me span {
+    display: none;
+  }
+}
 @media (max-width: 820px) {
+  nav {
+    gap: 12px;
+  }
   .preference-grid {
     grid-template-columns: 1fr;
     gap: 16px;
@@ -1846,6 +1899,12 @@ select {
 }
 .games h2 {
   margin-bottom: 16px;
+}
+.game-results {
+  margin: 0 0 34px;
+}
+.game-results > .outline {
+  margin-top: 16px;
 }
 .games h2.live:before {
   content: '';
@@ -1995,7 +2054,7 @@ button.game-service:hover {
   nav button {
     flex-direction: column;
     gap: 3px;
-    width: min(92px, 23vw);
+    width: min(84px, 18.6vw);
     height: 52px;
     border-radius: 999px;
   }
@@ -2014,6 +2073,9 @@ button.game-service:hover {
     display: block;
     width: 22px;
     height: 22px;
+  }
+  nav .search span {
+    display: inline;
   }
 }
 @media (prefers-reduced-motion: reduce) {

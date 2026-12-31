@@ -36,7 +36,7 @@ The Node server contacts TMDB and caches successful responses for 15 minutes. Ke
 
 ## Find something to watch
 
-- **Search** suggests titles as you type. Clear the search to return to the page you were browsing.
+- **Search**, in the title bar or the floating bar on phones, opens a search box at the top of any page. Discover also has its own. Both suggest titles and games as you type. Search for a team, league or event, such as *Warriors* or *Sun Bowl*, to see its games for the next seven days and where they’re on. As with titles, search shows every service, not just yours. Press <kbd>/</kbd> to open it from a keyboard, and go back to return to the page you were browsing.
 - The **Discover** banner rotates through the titles trending now.
 - **Coming soon** on Discover lists popular movies with a streaming or digital date in the next 90 days, your subscriptions first. Movie tiles and details show the date too. **Digital** means no service is named, which usually means rent or buy. Dates cover US movies, come from TMDB’s contributors and can change.
 - **Discover**, **Movies** and **TV Shows** offer popular titles by genre. Select a genre again in Movies or TV Shows to clear it. Genre pages, Movies and TV Shows are ranked by popularity, rating and vote count.
