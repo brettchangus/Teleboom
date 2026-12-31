@@ -179,7 +179,7 @@ Online, Teleboom works on your phone, computer and [LG TV](#install-the-app-on-a
 
 On the TV, type an email and password with the remote, or scan the QR code and approve the sign-in on a phone. Google sign-in needs the phone, because Google blocks it inside TV apps.
 
-Each device stays signed in for 180 days after it was last used. Select your icon at the top of the page to change your first name, pick another icon or sign out. The name starts as the first name on your Google account, if you use one. After you delete someone from **Identity**, their devices are signed out within about an hour. Sessions are kept in [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) with the person’s email and a hash of the device’s key.
+Each device stays signed in for 180 days after it was last used. Select your icon at the top of the page for a menu with **Profile**, **Watchlist**, **Settings** and **Log Out**. Profile changes your first name and icon. The name starts as the first name on your Google account, if you use one. After you delete someone from **Identity**, their devices are signed out within about an hour. Sessions are kept in [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) with the person’s email and a hash of the device’s key.
 
 Teleboom on a home PC doesn’t use accounts. An online copy without a TMDB token shows the sample catalog to anyone.
 

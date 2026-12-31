@@ -65,7 +65,7 @@ const nav = {
   mine: 'My Subscriptions',
   public: 'Free services',
 }
-// Shown only in the floating bar on phones and tablets.
+// Shown only in the floating bar on phones.
 const tabIcons = { discover: <Compass />, movie: <Clapperboard />, tv: <Tv />, sports: <Trophy /> }
 type View = keyof typeof nav | 'search' | 'person' | Genre | Award
 // A genre or award opened from Movies or TV Shows stays in that tab.
@@ -629,18 +629,23 @@ function App({ config }: { config: Config }) {
             Teleboom
           </a>
           <nav>{(['discover', 'movie', 'tv', 'sports'] as const).map(navButton)}</nav>
-          {navButton('saved')}
-          <button
-            className="settings-link"
-            title="Settings"
-            aria-label="Settings"
-            aria-current={view === 'settings' ? 'page' : undefined}
-            onClick={() => go('settings')}
-          >
-            <Gear size={20} />
-            <span>Settings</span>
-          </button>
-          {!config.localTV && !config.sample && <Me editing={profile} edit={showProfile} />}
+          {!config.localTV && !config.sample ? (
+            <Me page={view} go={go} editing={profile} edit={showProfile} />
+          ) : (
+            <>
+              {navButton('saved')}
+              <button
+                className="settings-link"
+                title="Settings"
+                aria-label="Settings"
+                aria-current={view === 'settings' ? 'page' : undefined}
+                onClick={() => go('settings')}
+              >
+                <Gear size={20} />
+                <span>Settings</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
       {(failed || prefsFailed || countryFailed || filterFailed) && (

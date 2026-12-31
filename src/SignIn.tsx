@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { LogOut as Exit } from 'lucide-react'
 import {
   acceptInvite,
   approveTv,
@@ -265,8 +266,7 @@ export function ApproveTv({ id, done }: { id: string; done: () => void }) {
   )
 }
 
-export function SignOut() {
-  const { data } = useData<{ email: string }>('session')
+export function LogOut() {
   const [error, setError] = useState('')
   async function leave() {
     try {
@@ -279,12 +279,11 @@ export function SignOut() {
     }
   }
   return (
-    <div className="sign-out">
-      {data && <p>Signed in as {data.email}</p>}
-      <button className="outline" onClick={leave}>
-        Sign out {isTv ? 'on this TV' : 'on this device'}
+    <>
+      <button onClick={leave}>
+        <Exit size={20} /> Log Out
       </button>
       {error && <p role="alert">{error}</p>}
-    </div>
+    </>
   )
 }

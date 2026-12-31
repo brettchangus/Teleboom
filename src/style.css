@@ -139,6 +139,7 @@ nav button[aria-current]:after {
   color: #eeeef6;
 }
 .bar .me {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -150,6 +151,14 @@ nav button[aria-current]:after {
   width: 34px;
   height: 34px;
   border-radius: 50%;
+}
+.me svg {
+  flex: none;
+  margin-left: -3px;
+  color: #8f8a9f;
+}
+.me[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 .me span {
   max-width: 120px;
@@ -918,12 +927,7 @@ small,
   font-size: 30px;
   letter-spacing: 0.14em;
 }
-.sign-out {
-  margin-top: 28px;
-  padding-top: 6px;
-  border-top: 1px solid var(--stroke);
-}
-.sign-out p {
+.signed-in {
   overflow-wrap: anywhere;
 }
 .spin {
@@ -951,6 +955,54 @@ dialog {
 dialog::backdrop {
   background: #02020ac9;
   backdrop-filter: blur(6px);
+}
+dialog.menu {
+  margin: 0;
+  inset: 0 0 auto auto;
+  width: 216px;
+  background: #1d1a29;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px #000b;
+}
+dialog.menu::backdrop {
+  background: none;
+  backdrop-filter: none;
+}
+.menu > div {
+  padding: 7px;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.menu button:focus-visible {
+  outline-offset: -2px;
+}
+.menu button:hover {
+  background: #a080ff24;
+}
+.menu button[aria-current] {
+  color: var(--accent);
+}
+.menu svg {
+  flex: none;
+  color: #b9a2f5;
+}
+.menu hr {
+  margin: 6px 8px;
+  border: 0;
+  border-top: 1px solid var(--stroke);
+}
+.menu p {
+  margin: 4px 12px 8px;
+  font-size: 14px;
 }
 .modal-inner {
   position: relative;
@@ -1742,6 +1794,9 @@ select {
   .bar {
     column-gap: 12px;
   }
+  nav {
+    gap: 16px;
+  }
   .bar .brand {
     font-size: 24px;
   }
@@ -1915,8 +1970,8 @@ button.game-service:hover {
   display: block;
   font-weight: 550;
 }
-/* Phones and tablets: a floating bar in thumb reach replaces the top tabs. */
-@media (max-width: 820px), (pointer: coarse) and (max-width: 1400px) {
+/* Phones: the tabs don't fit at the top, so they float in thumb reach. */
+@media (max-width: 700px) {
   body {
     padding-bottom: 92px;
   }

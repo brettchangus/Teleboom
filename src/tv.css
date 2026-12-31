@@ -256,6 +256,19 @@
   width: 900px;
   max-height: 64vh;
 }
+.tv-app dialog.menu {
+  width: 270px;
+}
+.tv-app .menu > div {
+  padding: 9px;
+}
+.tv-app .menu button {
+  padding: 14px;
+  font-size: 20px;
+}
+.tv-app .menu button:focus {
+  outline-offset: -3px;
+}
 .tv-app .backdrop {
   height: 150px;
 }
