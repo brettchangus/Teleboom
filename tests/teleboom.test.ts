@@ -227,59 +227,9 @@ test('autocomplete ranks exact titles, prefixes and word matches by popularity w
       total_pages: 1,
     })
   })
-  const matches = await client.suggestions('night', 'US', defaults, false)
+  const matches = await client.suggestions('night', 'US')
   assert.deepEqual(matches.map(key), ['movie/7', 'tv/6', 'movie/5', 'movie/6', 'tv/4'])
   assert.deepEqual(calls, ['/3/search/multi'])
-})
-
-test('autocomplete checks subscriptions by region and continues past ineligible titles', async () => {
-  let calls = 0
-  const client = createTmdb('example', undefined, async (url) => {
-    calls++
-    const path = new URL(String(url)).pathname
-    if (path.includes('/search/'))
-      return Response.json({
-        results: Array.from({ length: 6 }, (_, id) => ({
-          id: id + 1,
-          media_type: 'movie',
-          title: 'Night ' + id,
-        })),
-        total_pages: 1,
-      })
-    const netflix = { provider_id: 8, provider_name: 'Netflix' }
-    return Response.json({
-      results: {
-        US: {
-          link,
-          free: [free],
-          rent: [netflix],
-          flatrate: path.includes('/6/') ? [netflix] : [subscription],
-        },
-        CA: { link, flatrate: [netflix] },
-      },
-    })
-  })
-  const prefs = { subscriptions: ['netflix'], includeFree: true }
-  assert.deepEqual(await client.suggestions('night', 'US', defaults, true), [])
-  assert.equal(calls, 0)
-  assert.deepEqual((await client.suggestions('night', 'US', prefs, true)).map(key), ['movie/6'])
-  assert.equal((await client.suggestions('night', 'CA', prefs, true)).length, 5)
-  assert.equal(calls, 7)
-})
-
-test('cancelled suggestions skip provider lookups and failures do not look like no matches', async () => {
-  let attempts = 0
-  const client = createTmdb('example', undefined, async (url) => {
-    if (String(url).includes('/search/'))
-      return Response.json({ results: [{ id: 1, media_type: 'tv', name: 'Night' }], total_pages: 1 })
-    attempts++
-    return new Response(null, { status: 503 })
-  })
-  const prefs = { subscriptions: ['netflix'], includeFree: false }
-  await client.suggestions('night', 'US', prefs, true, () => true)
-  assert.equal(attempts, 0)
-  await assert.rejects(client.suggestions('night', 'US', prefs, true), /verify subscriptions/)
-  assert.equal(attempts, 1)
 })
 
 test('live search uses TMDB, excludes people, caches requests and merges credits', async () => {
@@ -641,8 +591,8 @@ test('sample API supports search, filtering, pagination, detail pages and input 
     ['Dune', 'Dune: Part Two'],
   )
   assert.deepEqual(
-    (await suggest('query=the&mineOnly=true&subscriptions=netflix')).map((t) => t.title),
-    ['The Walking Dead', 'Grave of the Fireflies'],
+    (await suggest('query=Severance&subscriptions=netflix')).map((t) => t.title),
+    ['Severance'],
   )
   assert.deepEqual(await suggest('query=d'), [])
   assert.equal((await call('suggestions?query=' + 'x'.repeat(151))).status, 400)

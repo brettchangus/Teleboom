@@ -371,7 +371,11 @@ function Browse({
   go: Navigate
   setMineOnly: (enabled: boolean) => void
 }) {
-  const { sample, params, hasOptions, prefs, mineOnly } = useContext(LibraryContext)
+  const library = useContext(LibraryContext)
+  const { sample, params, hasOptions, prefs } = library
+  // Someone looking for a title wants to find it wherever it is.
+  const searching = view === 'search'
+  const mineOnly = library.mineOnly && !searching
   const [limits, setLimits] = useState<Limits>(() => history.state?.limits ?? {})
   useEffect(() => {
     // Back can change the filters without leaving the Movies or TV Shows tab.
@@ -395,7 +399,7 @@ function Browse({
   const actor = useData<{ name: string }>(person ? 'person/' + person : null)
   const heading = isGenre(view)
     ? 'Popular ' + genreName(view, type) + (tab ? ' ' + nav[tab] : '')
-    : view === 'search'
+    : searching
       ? 'Results for “' + query + '”'
       : isAward(view)
         ? awards[view]
@@ -440,7 +444,7 @@ function Browse({
       <SearchBox query={query} onSearch={(term) => go('search', term)} />
       <div className="row results-head">
         <h1>{heading}</h1>
-        {!fixedCollection && (
+        {!fixedCollection && !searching && (
           <button
             className="switch"
             role="switch"

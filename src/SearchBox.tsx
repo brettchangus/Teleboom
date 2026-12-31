@@ -6,7 +6,7 @@ import { isTv } from './tv.ts'
 import { LibraryContext, Meta } from './Titles.tsx'
 
 export function SearchBox({ query, onSearch }: { query: string; onSearch: (term: string) => void }) {
-  const { open, params, mineOnly, prefs } = useContext(LibraryContext)
+  const { open, params } = useContext(LibraryContext)
   const [value, set] = useState(query)
   const [show, setShow] = useState(false)
   const [active, setActive] = useState(-1)
@@ -14,7 +14,6 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
   const listId = useId()
   const list = useRef<HTMLDivElement>(null)
   const term = show ? value.trim() : ''
-  const needsPlans = mineOnly && !prefs.subscriptions.length
 
   useEffect(() => {
     if (term.length < 2) {
@@ -27,9 +26,7 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
 
   const ready = term.length >= 2 && term === debounced
   const { data, error } = useData<Title[]>(
-    ready && !needsPlans
-      ? 'suggestions?' + params + '&' + new URLSearchParams({ query: term, mineOnly: String(mineOnly) })
-      : null,
+    ready ? 'suggestions?' + params + '&' + new URLSearchParams({ query: term }) : null,
   )
   const items = data ?? []
   const selected = items[active]
@@ -159,15 +156,11 @@ export function SearchBox({ query, onSearch }: { query: string; onSearch: (term:
             </div>
           ) : (
             <div role="status">
-              {needsPlans
-                ? 'Choose subscriptions in Settings to see matches.'
-                : error
-                  ? 'Suggestions unavailable. Press Enter to search.'
-                  : !data
-                    ? 'Looking for titles…'
-                    : mineOnly
-                      ? 'No matches on your subscriptions.'
-                      : 'No matching titles.'}
+              {error
+                ? 'Suggestions unavailable. Press Enter to search.'
+                : !data
+                  ? 'Looking for titles…'
+                  : 'No matching titles.'}
             </div>
           )}
         </div>

@@ -354,14 +354,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       return [{ item, type: media as Medium }]
     })
   }
-  async function suggestions(
-    query: string,
-    region: string,
-    prefs: Preferences,
-    mineOnly: boolean,
-    cancelled = () => false,
-  ) {
-    if (mineOnly && !prefs.subscriptions.length) return []
+  async function suggestions(query: string, region: string) {
     const candidates = titles(await search(query, 'all', 1), 'all')
       .filter(({ item }) => item.title || item.name)
       .map(({ item, type }) => ({
@@ -373,26 +366,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       }))
     const unique = new Map(candidates.map((candidate) => [key(candidate), candidate]))
     const ranked = rankSuggestions([...unique.values()], query)
-    if (!mineOnly)
-      return ranked.slice(0, suggestionLimit).map(({ item, type }) => convert(item, type, region))
-
-    // Check only as many batches as needed while the user is still typing this query.
-    const included: Title[] = []
-    let failed = false
-    for (let i = 0; i < ranked.length && included.length < suggestionLimit; i += suggestionLimit) {
-      if (cancelled()) return []
-      const batch = await Promise.all(
-        ranked
-          .slice(i, i + suggestionLimit)
-          .map(async (candidate) =>
-            convert(candidate.item, candidate.type, region, await availability(key(candidate)), prefs),
-          ),
-      )
-      failed ||= batch.some((t) => t.unavailable)
-      included.push(...batch.filter((t) => matchesCollection(t, 'mine')))
-    }
-    if (failed && !included.length) throw new ApiError(502, 'Could not verify subscriptions.')
-    return included.slice(0, suggestionLimit)
+    return ranked.slice(0, suggestionLimit).map(({ item, type }) => convert(item, type, region))
   }
   async function details(
     type: Medium,

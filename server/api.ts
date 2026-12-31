@@ -220,13 +220,8 @@ export function api(
     if (query.length > 150) throw new ApiError(400, 'Invalid search parameters.')
     if (query.length < 2 || !normalize(query)) return res.json([])
     const { region, prefs } = res.locals
-    const mineOnly = req.query.mineOnly === 'true'
-    if (live) {
-      return res.json(await live.suggestions(query, region, prefs, mineOnly, () => res.destroyed))
-    }
-    const matches = sampleMatches(query)
-      .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
-      .filter((t) => !mineOnly || matchesCollection(t, 'mine'))
+    if (live) return res.json(await live.suggestions(query, region))
+    const matches = sampleMatches(query).map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     res.json(rankSuggestions(matches, query).slice(0, suggestionLimit))
   })
   router.get('/catalog', async (req, res) => {
