@@ -1,14 +1,18 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Check, SlidersHorizontal, Star, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ArrowDownWideNarrow, Check, SlidersHorizontal, Star, X } from 'lucide-react'
 import {
   contentGroups,
   duration,
   ratings,
   releaseYears,
   runtimes,
+  sorts,
   type Limits,
   type Medium,
+  type Sort,
 } from './catalog.ts'
+import { Menu } from './Menu.tsx'
 
 // A 10 is already the top score.
 const minimum = (value: number) => (value === 10 ? '10' : value + '+')
@@ -38,6 +42,43 @@ function Options({
         ))}
       </div>
     </div>
+  )
+}
+
+export function SortButton({ sort, change }: { sort: Sort; change: (sort: Sort) => void }) {
+  const [menu, setMenu] = useState<HTMLElement>()
+  const close = () => setMenu(undefined)
+  return (
+    <>
+      <button
+        className="filter-toggle"
+        aria-haspopup="dialog"
+        aria-expanded={!!menu}
+        aria-label={'Sort by ' + sorts[sort]}
+        onClick={(e) => setMenu(e.currentTarget)}
+      >
+        <ArrowDownWideNarrow size={16} /> {sort === 'popularity' ? 'Sort' : sorts[sort]}
+      </button>
+      {/* Outside the filters, whose button styles don't suit these. */}
+      {menu &&
+        createPortal(
+          <Menu start label="Sort by" under={menu} close={close}>
+            {(Object.keys(sorts) as Sort[]).map((name) => (
+              <button
+                key={name}
+                aria-pressed={name === sort}
+                onClick={() => {
+                  close()
+                  change(name)
+                }}
+              >
+                {sorts[name]} {name === sort && <Check size={18} aria-hidden="true" />}
+              </button>
+            ))}
+          </Menu>,
+          document.body,
+        )}
+    </>
   )
 }
 
@@ -94,13 +135,13 @@ export function TitleFilters({
         {medium ? (
           // Filters stays in view while the genres beside it scroll.
           <div className="genre-row">
-            {children}
             {toggle}
+            {children}
           </div>
         ) : (
           <>
-            {children}
             {toggle}
+            {children}
           </>
         )}
         {count > 0 && (

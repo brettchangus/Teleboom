@@ -30,6 +30,7 @@ import {
   type Limits,
   type Medium,
   type Results,
+  type Sort,
   type Title,
 } from './catalog.ts'
 import {
@@ -51,7 +52,7 @@ import { isTv, startRemote } from './tv.ts'
 import { SearchBox, SearchDialog } from './SearchBox.tsx'
 import { GameResults, Sports } from './Sports.tsx'
 import { isSport, type Sport } from './sports.ts'
-import { TitleFilters } from './TitleFilters.tsx'
+import { SortButton, TitleFilters } from './TitleFilters.tsx'
 import { initialPreferences, matchesCollection, preferences, watchParams } from './services.ts'
 import { Card, Failure, LibraryContext, Loading, Modal, Shelf, TitleDialog } from './Titles.tsx'
 
@@ -378,9 +379,17 @@ function Browse({
   const searching = view === 'search'
   const mineOnly = library.mineOnly && !searching
   const [limits, setLimits] = useState<Limits>(() => history.state?.limits ?? {})
+  const [sort, setSort] = useState<Sort>(() => history.state?.sort ?? 'popularity')
+  function changeSort(next: Sort) {
+    history.replaceState({ ...history.state, sort: next }, '')
+    setSort(next)
+  }
   useEffect(() => {
     // Back can change the filters without leaving the Movies or TV Shows tab.
-    const back = () => setLimits(history.state?.limits ?? {})
+    const back = () => {
+      setLimits(history.state?.limits ?? {})
+      setSort(history.state?.sort ?? 'popularity')
+    }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
   }, [])
@@ -398,8 +407,10 @@ function Browse({
   const collection = subscriptions ? 'mine' : view === 'public' ? 'public' : 'all'
   const free = fixedCollection || mineOnly
   const actor = useData<{ name: string }>(person ? 'person/' + person : null)
+  // Other lists have an order of their own, such as best match.
+  const sortable = isGenre(view) || view === tab
   const heading = isGenre(view)
-    ? 'Popular ' + genreName(view, type) + (tab ? ' ' + nav[tab] : '')
+    ? (sort === 'popularity' ? 'Popular ' : '') + genreName(view, type) + (tab ? ' ' + nav[tab] : '')
     : searching
       ? 'Results for “' + query + '”'
       : isAward(view)
@@ -407,8 +418,8 @@ function Browse({
         : view === 'person'
           ? (actor.data?.name ?? '')
           : nav[view]
-  const sort = isGenre(view) || view === tab
-    ? rankTitles
+  const order = sortable
+    ? (items: Title[]) => rankTitles(items, sort)
     : query
       ? (items: Title[]) => searchOrder(items, query)
       : free && !isAward(view)
@@ -424,6 +435,7 @@ function Browse({
   if (isGenre(view)) filters.set('genre', view)
   if (isAward(view)) filters.set('award', view)
   if (person) filters.set('person', person)
+  if (sortable && sort !== 'popularity') filters.set('sort', sort)
   if (view === 'trending') filters.set('trending', 'true')
   if (limits.minYear) filters.set('minYear', String(limits.minYear))
   if (limits.minRating) filters.set('minRating', String(limits.minRating))
@@ -456,6 +468,7 @@ function Browse({
         )}
       </div>
       <TitleFilters limits={limits} change={changeLimits} note={filterNote} medium={tab}>
+        {sortable && <SortButton sort={sort} change={changeSort} />}
         {tab && <GenrePills view={view} tab={tab} go={go} />}
         {showTypes &&
           (['all', 'movie', 'tv'] as const).map((t) => (
@@ -480,7 +493,7 @@ function Browse({
         <ResultGrid
           key={url}
           url={url}
-          sort={sort}
+          sort={order}
           limits={limits}
           mineOnly={mineOnly && !fixedCollection}
         />
@@ -555,9 +568,9 @@ function App({ config }: { config: Config }) {
           ? '/'
           : '?view=' + next
     if (path === location.pathname + location.search || path === location.search) return
-    // Changing the genre within a tab keeps its filters.
-    const limits = tab && (within ?? next) === tab ? history.state?.limits : undefined
-    history.pushState({ fromApp: true, limits }, '', path)
+    // Changing the genre within a tab keeps its filters and order.
+    const { limits, sort } = (tab && (within ?? next) === tab && history.state) || {}
+    history.pushState({ fromApp: true, limits, sort }, '', path)
     setRoute(route())
     window.scrollTo(0, 0)
   }

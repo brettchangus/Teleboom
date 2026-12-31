@@ -167,8 +167,16 @@ function titleScore({ popularity = 0, rating = 0, voteCount = 0 }: Title) {
   const votes = voteCount / (voteCount + 2000)
   return 0.4 * interest + 0.4 * (adjustedRating / 10) + 0.2 * votes
 }
-export function rankTitles(items: Title[]) {
-  return items.toSorted((a, b) => titleScore(b) - titleScore(a))
+export const sorts = { popularity: 'Popularity', rating: 'Rating', date: 'Release Date' }
+export type Sort = keyof typeof sorts
+export const isSort = (value: string): value is Sort => Object.hasOwn(sorts, value)
+export function rankTitles(items: Title[], sort: Sort = 'popularity') {
+  return items.toSorted((a, b) => {
+    const byScore = titleScore(b) - titleScore(a)
+    if (sort === 'rating') return (b.rating ?? 0) - (a.rating ?? 0) || byScore
+    if (sort === 'date') return (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '') || byScore
+    return byScore
+  })
 }
 export function merge(previous: Title[], next: Title[]) {
   return [...new Map([...previous, ...next].map((t) => [key(t), t])).values()]

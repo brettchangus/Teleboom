@@ -58,6 +58,14 @@
 .tv-app nav button {
   padding: 6px 0;
 }
+.tv-app .bar .search {
+  height: 40px;
+  padding: 0 12px;
+}
+.tv-app .bar .search:focus {
+  outline-offset: 2px;
+  border-radius: 12px;
+}
 .tv-app nav button[aria-current]:after {
   bottom: -2px;
 }
@@ -149,7 +157,7 @@
 .tv-app .filters {
   margin-bottom: 20px;
 }
-/* Genres, filters and active filters share one row that scrolls if needed. */
+/* Filters, genres and active filters share one row that scrolls if needed. */
 .tv-app .filter-bar {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -240,7 +248,8 @@
 .hide-keyboard {
   display: none;
 }
-.tv-app.typing .hide-keyboard {
+.tv-app.raised .hide-keyboard,
+.tv-app.typing .search-top .hide-keyboard {
   display: flex;
   position: absolute;
   left: calc(100% + 18px);

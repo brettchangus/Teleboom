@@ -17,6 +17,7 @@ import {
   type Kind,
   type Title,
   type Results,
+  type Sort,
 } from '../src/catalog.ts'
 import sample from '../server/sample.json' with { type: 'json' }
 
@@ -475,6 +476,44 @@ test('genre scoring rewards each signal and discounts ratings based on few votes
   assert.deepEqual(rankTitles(combined).map(key), ['movie/5', 'movie/1', 'movie/4', 'movie/3'])
 })
 
+test('titles sort by popularity, rating or newest release', () => {
+  const title = (id: number, rating: number, voteCount: number, releaseDate?: string) => ({
+    ...convert({ id }, 'movie', 'US'),
+    ...{ rating, voteCount, releaseDate, popularity: 50 },
+  })
+  const list = [title(1, 7, 9000, '2024-05-01'), title(2, 9, 400), title(3, 7, 500, '2026-01-02')]
+  const ids = (sort?: Sort) => rankTitles(list, sort).map((t) => t.id)
+  assert.deepEqual(ids(), ids('popularity'))
+  assert.deepEqual(ids('rating'), [2, 1, 3])
+  assert.deepEqual(ids('date'), [3, 1, 2])
+})
+
+test('sorting looks through the whole catalog, not just this week’s trending titles', async () => {
+  const urls: URL[] = []
+  const client = createTmdb('test', undefined, async (url) => {
+    urls.push(new URL(String(url)))
+    return Response.json({ results: [], total_pages: 0 })
+  })
+  const today = new Date().toISOString().slice(0, 10)
+  const ask = async (options: Partial<Query>) => {
+    urls.length = 0
+    await client.catalog({ ...query, query: '', ...options })
+    return urls.map((url) => [url.pathname.slice(2), Object.fromEntries(url.searchParams)] as const)
+  }
+  assert.equal((await ask({ type: 'tv' }))[0][0], '/trending/tv/week')
+  const [[path, rated]] = await ask({ type: 'tv', sort: 'rating' })
+  assert.equal(path, '/discover/tv')
+  assert.equal(rated.sort_by, 'vote_average.desc')
+  assert.equal(rated['vote_count.gte'], '300')
+  const [[, movies], [, shows]] = await ask({ genre: 'crime', sort: 'date', minYear: 2025 })
+  assert.equal(movies.sort_by, 'primary_release_date.desc')
+  assert.equal(movies['primary_release_date.gte'], '2025-01-01')
+  assert.equal(movies['primary_release_date.lte'], today)
+  assert.equal(shows.sort_by, 'first_air_date.desc')
+  assert.equal(shows['first_air_date.lte'], today)
+  assert.equal(shows.with_genres, '80')
+})
+
 test('genre discovery ranks released titles across media and skips undated and future releases', async () => {
   const calls: URL[] = []
   const providers: string[] = []
@@ -597,6 +636,9 @@ test('sample API supports search, filtering, pagination, detail pages and input 
   assert.deepEqual(await suggest('query=d'), [])
   assert.equal((await call('suggestions?query=' + 'x'.repeat(151))).status, 400)
   const catalog = async (params: string): Promise<Results> => (await call('catalog?' + params)).json()
+  const newest = (await catalog('type=movie&sort=date')).items.map((t) => t.releaseDate ?? '')
+  assert.deepEqual(newest, newest.toSorted().reverse())
+  assert.equal((await call('catalog?sort=random')).status, 400)
   const returning = await catalog('query=Stranger&type=tv&minYear=2025&minRating=8')
   const both = await catalog('contentRatings=r,pg13&type=tv&minYear=2025&minRating=8')
   assert.deepEqual([...new Set(both.items.map((t) => t.contentRating))].sort(), ['TV-14', 'TV-MA'])

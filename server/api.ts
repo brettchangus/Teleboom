@@ -4,6 +4,7 @@ import {
   contentGroups,
   freeFirst,
   hasReleased,
+  isSort,
   matchesLimits,
   rankTitles,
   releaseYears,
@@ -74,6 +75,7 @@ function sampleCatalog({
   collection,
   genre,
   award,
+  sort,
   ...limits
 }: Query) {
   const today = new Date().toISOString().slice(0, 10)
@@ -94,8 +96,8 @@ function sampleCatalog({
     )
     .map((t) => ({ ...t, offers: offersFor(t.offers, prefs) }))
     .filter((t) => !free || matchesCollection(t, collection))
-  const items = genre
-    ? rankTitles(matches)
+  const items = genre || (sort && !query)
+    ? rankTitles(matches, sort)
     : query
       ? searchOrder(matches, query)
       : free && !award
@@ -234,6 +236,7 @@ export function api(
     const minRating = req.query.minRating === undefined ? undefined : Number(req.query.minRating)
     const maxRuntime = req.query.maxRuntime === undefined ? undefined : Number(req.query.maxRuntime)
     const person = req.query.person
+    const sort = req.query.sort
     const contentRatings = req.query.contentRatings
       ? String(req.query.contentRatings).split(',')
       : []
@@ -252,6 +255,7 @@ export function api(
       (minYear !== undefined && !releaseYears.includes(minYear)) ||
       (minRating !== undefined && !ratings.includes(minRating)) ||
       (maxRuntime !== undefined && !runtimes.includes(maxRuntime)) ||
+      (sort !== undefined && (typeof sort !== 'string' || !isSort(sort))) ||
       contentRatings.some((id) => !contentGroups.some((group) => group.id === id)) ||
       query.length > 150 ||
       !Number.isInteger(page) ||
@@ -269,6 +273,7 @@ export function api(
       maxRuntime,
       genre,
       award,
+      sort,
       person: person ? Number(person) : undefined,
       query,
       page,

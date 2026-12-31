@@ -14,6 +14,7 @@ import {
   type Limits,
   type Details,
   type Results,
+  type Sort,
 } from '../src/catalog.ts'
 import { genres, isHoliday, type Award, type Genre } from '../src/genres.ts'
 import { bySoonest, nextUp, upcomingFor } from '../src/upcoming.ts'
@@ -67,6 +68,8 @@ type Full = Listing & {
 }
 type RegionData = { results: { iso_3166_1: string; english_name: string }[] }
 export interface Query extends Limits {
+  // Left out for each list's usual order.
+  sort?: Sort
   trending?: boolean
   genre?: Genre
   award?: Award
@@ -91,6 +94,18 @@ const art = (path?: string, size = 'w342') =>
   path ? 'https://image.tmdb.org/t/p/' + size + path : undefined
 
 export const suggestionLimit = 5
+
+// A few votes can make a perfect score, and the newest titles include many that
+// nobody has rated, so each order needs some votes.
+const discoverOrder = (sort: Sort, medium: Filter): Record<string, string> =>
+  sort === 'rating'
+    ? { sort_by: 'vote_average.desc', 'vote_count.gte': '300' }
+    : sort === 'date'
+      ? {
+          sort_by: (medium === 'movie' ? 'primary_release_date' : 'first_air_date') + '.desc',
+          'vote_count.gte': '5',
+        }
+      : { sort_by: 'popularity.desc' }
 
 export function rankSuggestions<T extends { title: string; popularity?: number }>(
   items: T[],
@@ -480,6 +495,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     contentRatings = [],
     maxRuntime,
     trending,
+    sort,
   }: Query): Promise<Results> {
     const byRating = contentRatings.length > 0
     const codes = {
@@ -487,7 +503,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       tv: certificationsFor('tv', contentRatings),
     }
     const limited = !!(minYear || minRating || byRating || maxRuntime)
-    const discover = !query && (free || !!genre || (!trending && limited))
+    const discover = !query && (free || !!genre || !!sort || (!trending && limited))
     const today = new Date().toISOString().slice(0, 10)
     const types: Filter[] = discover && type === 'all' ? ['movie', 'tv'] : [type]
     // Separate discover calls express an OR between selected subscriptions and
@@ -533,7 +549,11 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
                           [isHoliday(genre) ? 'with_keywords' : 'with_genres']: String(
                             genres[genre][medium],
                           ),
-                          sort_by: 'popularity.desc',
+                        }
+                      : {}),
+                    ...(genre || sort
+                      ? {
+                          ...discoverOrder(sort ?? 'popularity', medium),
                           [medium === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte']:
                             today,
                         }
@@ -544,7 +564,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
                 : await get<Page>('trending/' + medium + '/week', params)
             const matches = titles(data, medium).filter(({ item, type }) => {
               if (minRating && (item.vote_average ?? 0) < minRating) return false
-              return !genre || hasReleased(releaseDate(item, type), today)
+              return !(genre || sort) || hasReleased(releaseDate(item, type), today)
             })
             return { matches, more: page < Math.min(data.total_pages, 500) }
           }),
@@ -603,8 +623,8 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       throw new ApiError(502, 'Watch providers could not be loaded. Please try again.')
     }
     const filtered = free ? items.filter((t) => matchesCollection(t, collection)) : items
-    const ranked = genre
-      ? rankTitles(filtered)
+    const ranked = genre || (sort && !query)
+      ? rankTitles(filtered, sort)
       : query
         ? searchOrder(filtered, query)
         : free

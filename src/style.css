@@ -997,6 +997,10 @@ dialog.menu {
   border-radius: 14px;
   box-shadow: 0 18px 50px #000b;
 }
+dialog.menu.start {
+  inset: 0 auto auto 0;
+  width: 184px;
+}
 dialog.menu::backdrop {
   background: none;
   backdrop-filter: none;
@@ -1021,12 +1025,16 @@ dialog.menu::backdrop {
 .menu button:hover {
   background: #a080ff24;
 }
-.menu button[aria-current] {
+.menu button[aria-current],
+.menu button[aria-pressed='true'] {
   color: var(--accent);
 }
 .menu svg {
   flex: none;
   color: #b9a2f5;
+}
+.menu.start svg {
+  margin-left: auto;
 }
 .menu hr {
   margin: 6px 8px;
@@ -1379,6 +1387,16 @@ select {
   .hero .genre-links,
   .browse > .genre-links {
     margin-right: -5vw;
+    padding-right: 5vw;
+  }
+  /* The genres after Filters scroll to the edge of the screen. */
+  .genre-row {
+    max-width: none;
+    width: calc(100% + 5vw);
+    margin-right: -5vw;
+  }
+  .genre-row .genre-links {
+    margin-right: 0;
     padding-right: 5vw;
   }
   .feature,
@@ -1814,6 +1832,53 @@ select {
 .autosave svg {
   color: #99f3c8;
 }
+/* Looks like the search box it opens. The floating bar on phones has a tab instead. */
+@media (min-width: 701px) {
+  .bar .search {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    width: 200px;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid #ffffff36;
+    border-radius: 12px;
+    background: rgba(32, 30, 45, 0.96);
+    color: #a5a1b4;
+    font-size: 16px;
+    font-weight: 400;
+  }
+  .bar .search:hover,
+  .bar .search[aria-current] {
+    border-color: #b593ff;
+    color: #dedce8;
+  }
+  .bar .search:after {
+    display: none;
+  }
+  .search svg {
+    display: block;
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (min-width: 701px) and (max-width: 1300px) {
+  .bar .search {
+    width: 106px;
+  }
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .bar .search {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+  .search span {
+    display: none;
+  }
+}
 @media (max-width: 1230px) {
   .settings-link span {
     display: none;
@@ -1833,14 +1898,6 @@ select {
   }
   nav {
     gap: 16px;
-  }
-  /* Leave room for the name. */
-  nav .search svg {
-    display: block;
-    width: 22px;
-  }
-  nav .search span {
-    display: none;
   }
   .bar .brand {
     font-size: 24px;
@@ -2073,9 +2130,6 @@ button.game-service:hover {
     display: block;
     width: 22px;
     height: 22px;
-  }
-  nav .search span {
-    display: inline;
   }
 }
 @media (prefers-reduced-motion: reduce) {
