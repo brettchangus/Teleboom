@@ -29,6 +29,27 @@ function GameOption({ game, term }: { game: Game; term: string }) {
   )
 }
 
+const searchLabel = 'Search movies, TV shows and sports'
+const placeholder = 'Search movies, shows, sports...'
+
+// One focus target for the whole box, including the search icon and button.
+export function DiscoverSearch() {
+  const { openSearch } = useContext(LibraryContext)
+  return (
+    <button
+      type="button"
+      className="search-box"
+      aria-label={searchLabel}
+      aria-haspopup="dialog"
+      onClick={openSearch}
+    >
+      <Search className="magnifier" size={23} />
+      <span className="search-placeholder">{placeholder}</span>
+      <span className="action">Search</span>
+    </button>
+  )
+}
+
 // The search box at the top of the screen, opened from any page.
 export function SearchDialog({
   query,
@@ -78,15 +99,15 @@ export function SearchDialog({
   )
 }
 
-export function SearchBox({
-  query = '',
+function SearchBox({
+  query,
   onSearch,
   opened,
 }: {
-  query?: string
+  query: string
   onSearch: (term: string) => void
   // Called when a suggested title opens.
-  opened?: () => void
+  opened: () => void
 }) {
   const { open, params } = useContext(LibraryContext)
   const [value, set] = useState(query)
@@ -137,7 +158,7 @@ export function SearchBox({
     // The results start with the matching games.
     if (!title) return onSearch(value.trim())
     set(title.title)
-    opened?.()
+    opened()
     open(title)
   }
 
@@ -145,6 +166,7 @@ export function SearchBox({
   return (
     <form
       role="search"
+      className="search-box"
       onSubmit={(e) => {
         e.preventDefault()
         dismiss()
@@ -164,9 +186,9 @@ export function SearchBox({
         aria-expanded={items.length > 0}
         aria-controls={items.length ? listId : undefined}
         aria-activedescendant={selected ? listId + '-' + active : undefined}
-        aria-label="Search movies, TV shows and sports"
+        aria-label={searchLabel}
         ref={ref}
-        placeholder="Search movies, shows, sports..."
+        placeholder={placeholder}
         value={value}
         maxLength={150}
         onClick={() => setShow(true)}

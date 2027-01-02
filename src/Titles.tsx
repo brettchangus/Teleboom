@@ -53,6 +53,7 @@ type Library = {
   saved: Title[]
   toggle: (item: Title) => void
   open: (item: Title) => void
+  openSearch: () => void
   openPerson: (id: number) => void
 }
 export const LibraryContext = createContext<Library>(null!)

@@ -182,7 +182,7 @@
   background-position: right -4vw top 26%;
   background-size: 50vw auto;
 }
-.tv-app [role='search'] {
+.tv-app .search-box {
   width: 620px;
 }
 .tv-app [role='search']:focus-within {
@@ -232,12 +232,6 @@
   display: block;
   margin-top: 6px;
 }
-/* While the TV's keyboard covers the lower half, move search to the top. */
-.tv-app.raised header,
-.tv-app.raised .hero h1,
-.tv-app.raised .hero p {
-  display: none;
-}
 .tv-app.typing .suggestions {
   max-height: 29vh;
 }
@@ -248,7 +242,6 @@
 .hide-keyboard {
   display: none;
 }
-.tv-app.raised .hide-keyboard,
 .tv-app.typing .search-top .hide-keyboard {
   display: flex;
   position: absolute;

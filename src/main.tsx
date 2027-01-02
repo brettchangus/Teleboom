@@ -51,7 +51,7 @@ import { ApproveTv, SignIn } from './SignIn.tsx'
 import { CatalogCredits } from './CatalogCredits.tsx'
 import { Settings } from './Settings.tsx'
 import { isTv, startRemote } from './tv.ts'
-import { SearchBox, SearchDialog } from './SearchBox.tsx'
+import { DiscoverSearch, SearchDialog } from './SearchBox.tsx'
 import { GameResults, Sports } from './Sports.tsx'
 import { isSport, type Sport } from './sports.ts'
 import { SortButton, TitleFilters } from './TitleFilters.tsx'
@@ -163,7 +163,7 @@ function Hero({ go, trending }: { go: Navigate; trending: Title[] }) {
             </>
           )}
         </p>
-        <SearchBox onSearch={(term) => go('search', term)} />
+        <DiscoverSearch />
         <GenrePills view="discover" go={go} />
         {title && (
           <button
@@ -520,6 +520,7 @@ function App({ config }: { config: Config }) {
   const { source } = config
   const [{ view, query, tab, person, sport }, setRoute] = useState<Route>(route)
   const [searching, search] = useState(false)
+  const openSearch = () => search(true)
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -619,6 +620,7 @@ function App({ config }: { config: Config }) {
         saved,
         toggle,
         open,
+        openSearch,
         openPerson: (id) => {
           setOpened([])
           go('person', String(id))
@@ -646,7 +648,7 @@ function App({ config }: { config: Config }) {
               aria-label="Search"
               aria-haspopup="dialog"
               aria-current={view === 'search' ? 'page' : undefined}
-              onClick={() => search(true)}
+              onClick={openSearch}
             >
               <Search />
               <span>Search</span>

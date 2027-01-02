@@ -132,16 +132,11 @@ export function startRemote() {
   let keyboardUp = false
   // When the TV closed its keyboard while the text box stayed selected.
   let closedAt = 0
-  // Search moves to the top of the screen while the TV's keyboard is open.
   function raise(input: HTMLInputElement, open: boolean) {
     const search = open && !!input.closest('[role="search"]')
-    // The search box opened from the title bar is already there.
-    const move = search && !input.closest('dialog')
     document.documentElement.classList.toggle('typing', search)
-    document.documentElement.classList.toggle('raised', move)
-    if (move) window.scrollTo(0, 0)
     // Keep other text boxes above the keyboard, which covers the lower half.
-    else if (open && !search) input.scrollIntoView({ block: 'start' })
+    if (open && !search) input.scrollIntoView({ block: 'start' })
   }
   function typingIn(input: Element | null, open: boolean) {
     if (!(input instanceof HTMLInputElement)) return

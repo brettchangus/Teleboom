@@ -78,7 +78,7 @@ nav,
 .brand,
 .row,
 .genre-links,
-[role='search'],
+.search-box,
 .filter-bar,
 .facts,
 .meta,
@@ -233,7 +233,7 @@ h1 {
   margin: 14px 0 30px;
   letter-spacing: -0.015em;
 }
-[role='search'] {
+.search-box {
   position: relative;
   width: min(47vw, 690px);
   background: rgba(32, 30, 45, 0.96);
@@ -243,7 +243,7 @@ h1 {
   box-shadow: 0 10px 30px #04031230;
   gap: 14px;
 }
-[role='search']:focus-within {
+.search-box:focus-within {
   border-color: #b593ff;
   box-shadow: 0 0 0 3px #ad8bff23;
 }
@@ -251,6 +251,7 @@ h1 {
   margin-left: 13px;
   color: #bdb9cb;
 }
+.search-placeholder,
 input {
   outline: 0 !important;
   border: none;
@@ -260,6 +261,12 @@ input {
   font-size: 16px;
   padding: 0;
 }
+.search-placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+}
+.search-placeholder,
 input::placeholder {
   color: #a5a1b4;
   opacity: 1;
@@ -986,7 +993,7 @@ dialog.search-top {
   background: none;
   border: none;
 }
-.search-top [role='search'] {
+.search-top .search-box {
   width: 100%;
 }
 dialog.menu {
@@ -1247,7 +1254,7 @@ select {
   .hero-art {
     background-position: left 36vw top 22%;
   }
-  [role='search'] {
+  .search-box {
     width: 52vw;
   }
 }
@@ -1286,7 +1293,7 @@ select {
   nav {
     gap: 18px;
   }
-  [role='search'] {
+  .search-box {
     width: 56vw;
     gap: 9px;
   }
@@ -1320,7 +1327,7 @@ select {
   .hero p {
     font-size: 15px;
   }
-  [role='search'] {
+  .search-box {
     width: 61vw;
   }
   .meta {
@@ -1365,7 +1372,7 @@ select {
     color: #cca6ff;
     -webkit-text-fill-color: currentColor;
   }
-  [role='search'] {
+  .search-box {
     width: 100%;
     border-radius: 13px;
     padding: 5px;
@@ -1378,6 +1385,7 @@ select {
     font-size: 14px;
     padding: 0 17px;
   }
+  .search-placeholder,
   input {
     font-size: 15px;
   }
@@ -1549,6 +1557,7 @@ select {
     padding: 0 13px;
     height: 40px;
   }
+  .search-placeholder,
   input {
     font-size: 14px;
   }
@@ -1568,6 +1577,7 @@ select {
     margin-left: 5px;
     width: 17px;
   }
+  .search-placeholder,
   input {
     font-size: 13px;
   }
