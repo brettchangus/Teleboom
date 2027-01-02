@@ -2,6 +2,7 @@ import type { Config, Details, Filter, Limits, Medium, Results, Sort, Title } fr
 import type { ImdbRating } from './imdb.ts'
 import type { Award, Genre } from '../src/genres.ts'
 import type { Collection, Preferences, WatchLinks } from '../src/services.ts'
+import type { TitleIds } from './titleIds.ts'
 
 export interface Query extends Limits {
   // Left out for each list's usual order.
@@ -25,9 +26,10 @@ export type TitleLinks = {
   imdb?: string | null
 }
 
-// All IDs exposed here must resolve consistently across routes and saved watchlists.
-// Only the adapter should interpret upstream IDs or raw availability responses.
+// Providers work in their own title IDs. The API translates both directions
+// with titleIds. Person, service, episode and playback IDs are separate.
 export interface CatalogProvider {
+  readonly titleIds: TitleIds
   readonly sample: boolean
   readonly source: Config['source']
   regions(): Promise<Config['regions']>

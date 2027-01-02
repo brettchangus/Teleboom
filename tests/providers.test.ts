@@ -7,18 +7,20 @@ import { api } from '../server/api.ts'
 import { ApiError } from '../server/apiError.ts'
 import type { CatalogProvider } from '../server/catalogProvider.ts'
 import { createCatalogProvider } from '../server/providers.ts'
+import { sampleProvider } from '../server/sample.ts'
+import { watchmodeTitleIds } from '../server/titleIds.ts'
 import { convert, createTmdb } from '../server/tmdb.ts'
-import { watchRegion, type Details } from '../src/catalog.ts'
+import { key, legacyIdLimit, watchRegion, type Details } from '../src/catalog.ts'
 import { offersFor, serviceCount, watchProvider } from '../src/services.ts'
 
-async function serve(t: TestContext, provider: CatalogProvider) {
-  const server = express().use('/api', api(provider, { localTV: false })).listen(0, '127.0.0.1')
+async function serve(t: TestContext, provider: CatalogProvider, localTV = false) {
+  const server = express().use('/api', api(provider, { localTV })).listen(0, '127.0.0.1')
   t.after(() => { server.close() })
   await once(server, 'listening')
   const address = server.address()
   assert.ok(address && typeof address === 'object')
-  return async (path: string, status = 200) => {
-    const response = await fetch('http://127.0.0.1:' + address.port + '/api/' + path)
+  return async (path: string, status = 200, init?: RequestInit) => {
+    const response = await fetch('http://127.0.0.1:' + address.port + '/api/' + path, init)
     assert.equal(response.status, status, path)
     return response.json()
   }
@@ -36,9 +38,10 @@ test('all servers select sample only when neither TMDB credential is configured'
 
 test('a different catalog controls all title routes, including IDs also used by TMDB', async (t) => {
   const title: Details = {
-    type: 'tv', id: 549, title: 'Example', overview: '', link: 'https://example.org/title',
+    type: 'tv', id: 42, title: 'Example', overview: '', link: 'https://example.org/title',
     cast: [], genres: [], offers: [],
   }
+  const published = { ...title, id: 549 }
   const prefs = { includeFree: true, subscriptions: ['prime'] }
   const regions = [{ code: 'CA', name: 'Canada' }]
   const source = {
@@ -51,6 +54,7 @@ test('a different catalog controls all title routes, including IDs also used by 
   }
   const call = await serve(t, {
     source,
+    titleIds: watchmodeTitleIds([{ type: 'tv', id: 42, tmdb: { type: 'tv', id: 549 } }]),
     sample: false,
     regions: async () => regions,
     async catalog(options) {
@@ -64,11 +68,11 @@ test('a different catalog controls all title routes, including IDs also used by 
       return [title]
     },
     async details(type, id, region, selected) {
-      assert.deepEqual([type, id, region, selected], ['tv', 549, 'CA', prefs])
+      assert.deepEqual([type, id, region, selected], ['tv', 42, 'CA', prefs])
       return title
     },
     async similar(type, id, region, selected) {
-      assert.deepEqual([type, id, region, selected], ['tv', 549, 'CA', prefs])
+      assert.deepEqual([type, id, region, selected], ['tv', 42, 'CA', prefs])
       return [title]
     },
     async comingSoon(selected, region) {
@@ -81,18 +85,19 @@ test('a different catalog controls all title routes, including IDs also used by 
       return { name: 'Actor ' + id }
     },
     async watchLinks(type, id, region, includeFree) {
-      assert.deepEqual([type, id, region], ['tv', 549, 'CA'])
+      assert.deepEqual([type, id, region], ['tv', 42, 'CA'])
       return includeFree ? { tubi: { url: 'https://tubitv.com/series/123' } } : {}
     },
     netflixId: async () => undefined,
   })
   const params = '?region=CA&includeFree=true&subscriptions=prime'
   assert.deepEqual(await call('config'), { sample: false, source, regions, localTV: false })
-  assert.deepEqual(await call('catalog' + params + '&genre=drama'), { items: [title], more: true })
-  assert.deepEqual(await call('suggestions' + params + '&query=Ex'), [title])
-  assert.deepEqual(await call('title/tv/549' + params), title)
-  assert.deepEqual(await call('similar/tv/549' + params), [title])
-  assert.deepEqual(await call('coming-soon' + params), [title])
+  assert.deepEqual(await call('catalog' + params + '&genre=drama'), { items: [published], more: true })
+  assert.deepEqual(await call('suggestions' + params + '&query=Ex'), [published])
+  assert.deepEqual(await call('title/tv/549' + params), published)
+  assert.deepEqual(await call('similar/tv/549' + params), [published])
+  assert.deepEqual(await call('coming-soon' + params), [published])
+  assert.equal(title.id, 42)
   assert.deepEqual(await call('person/1'), { name: 'Actor 1' })
   assert.deepEqual(await call('person/2', 404), { error: 'Missing person.' })
   assert.deepEqual(await call('person/3', 502), {
@@ -102,6 +107,72 @@ test('a different catalog controls all title routes, including IDs also used by 
   assert.deepEqual(await call('netflix/tv/549'), { netflixId: null })
   assert.equal((await call('watch/tv/549' + params)).tubi.url, 'https://tubitv.com/series/123')
   assert.deepEqual(await call('watch/tv/549?region=CA'), {})
+})
+
+test('Watchmode-only titles keep playback and saved Netflix links separate from legacy titles', async (t) => {
+  const titleIds = watchmodeTitleIds([
+    { type: 'tv', id: 42, tmdb: { type: 'tv', id: 549 } },
+    { type: 'tv', id: 549, tmdb: null },
+  ])
+  const calls: number[] = []
+  const call = await serve(t, {
+    ...sampleProvider,
+    sample: false,
+    titleIds,
+    async details(type, id) {
+      return { type, id, title: 'Test', overview: '', cast: [], genres: [], offers: [], link: '' }
+    },
+    async netflixId(_type, id) {
+      calls.push(id)
+      return id === 42 ? '70155607' : '12345678'
+    },
+    async watchLinks(_type, id) {
+      calls.push(id)
+      return {}
+    },
+    async imdbRating(_type, id) {
+      calls.push(id)
+      return null
+    },
+  }, true)
+  const id = legacyIdLimit + 549
+  const title = await call('title/tv/' + id)
+  const saved: Record<string, string> = { 'tv/549': '70155607' }
+  assert.equal(key(title), 'tv/' + id)
+  assert.equal(saved[key(title)], undefined)
+  assert.equal(saved[key(await call('title/tv/549'))], '70155607')
+  assert.deepEqual(await call('netflix/tv/549'), { netflixId: '70155607' })
+  assert.deepEqual(await call('lg/resolve', 200, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Teleboom': 'tv' },
+    body: JSON.stringify({ type: 'tv', id }),
+  }), { netflixId: '12345678' })
+  await call('episodes/' + id + '/hbo/1', 404)
+  await call('imdb/tv/549')
+  await call('watch/tv/42', 404)
+  await call('title/movie/549', 404)
+  await call('title/tv/0549', 400)
+  assert.deepEqual(await call('netflix/tv/42'), { netflixId: null })
+  assert.equal(await call('imdb/tv/42'), null)
+  assert.deepEqual(calls, [42, 549, 549, 42])
+})
+
+test('unmapped or mismatched results never overwrite an existing title', async (t) => {
+  const title = { type: 'movie' as const, id: 3, title: 'Other', overview: '', link: '', offers: [] }
+  const call = await serve(t, {
+    ...sampleProvider,
+    titleIds: watchmodeTitleIds([
+      { type: 'movie', id: 1, tmdb: { type: 'movie', id: 10 } },
+      { type: 'movie', id: 2, tmdb: { type: 'movie', id: 20 } },
+    ]),
+    suggestions: async () => [title],
+    details: async () => ({ ...title, id: 2, genres: [], cast: [] }),
+  })
+  await call('suggestions?query=Other', 502)
+  await call('title/movie/10', 502)
+  const tmdb = await serve(t, sampleProvider)
+  await tmdb('title/tv/' + (legacyIdLimit + 549), 404)
+  assert.deepEqual(await tmdb('netflix/tv/' + (legacyIdLimit + 549)), { netflixId: null })
 })
 
 test('live TMDB keeps its regional offers and verified playback overrides', async (t) => {

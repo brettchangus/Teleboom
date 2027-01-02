@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { TitleLinks } from './catalogProvider.ts'
-import type { Medium } from '../src/catalog.ts'
+import { isTitleId, type Medium } from '../src/catalog.ts'
 import { findTelevisions, isLocalTv } from './discovery.ts'
 import { tvApps } from '../src/tvApps.ts'
 import { TvError, webos, type Pairing } from './webos.ts'
@@ -162,7 +162,7 @@ export function lgRouter(
   })
   router.post('/resolve', async (req, res) => {
     const { type, id } = req.body ?? {}
-    if ((type !== 'movie' && type !== 'tv') || !Number.isSafeInteger(id) || id <= 0)
+    if ((type !== 'movie' && type !== 'tv') || !isTitleId(id))
       return res.status(400).json({ error: 'Invalid title.' })
     try {
       const key = type + '/' + id
@@ -211,8 +211,7 @@ export function lgRouter(
         }
         if (
           (type !== 'movie' && type !== 'tv') ||
-          !Number.isSafeInteger(id) ||
-          id <= 0 ||
+          !isTitleId(id) ||
           typeof region !== 'string' ||
           !/^[A-Z]{2}$/.test(region)
         )

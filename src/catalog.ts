@@ -12,6 +12,27 @@ export const labels = {
 
 export type Medium = 'movie' | 'tv'
 export type Filter = Medium | 'all'
+export interface TitleRef {
+  type: Medium
+  id: number
+}
+
+// Existing bookmarks use IDs up to ten digits long. Keep their keys unchanged.
+export const legacyIdLimit = 10_000_000_000
+
+export function isTitleId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 &&
+    id !== legacyIdLimit && id < 2 * legacyIdLimit
+}
+
+export function parseTitleKey(value: unknown): TitleRef | undefined {
+  if (typeof value !== 'string') return
+  const [type, raw, extra] = value.split('/')
+  if ((type !== 'movie' && type !== 'tv') || extra !== undefined) return
+  const id = Number(raw)
+  if (isTitleId(id) && String(id) === raw) return { type, id }
+}
+
 export interface Offer {
   kind: Kind
   // Teleboom key, null for an unmatched plan, or omitted for name-only listings.
@@ -27,9 +48,7 @@ export interface Upcoming {
   service?: string
   mine: boolean
 }
-export interface Title {
-  type: Medium
-  id: number
+export interface Title extends TitleRef {
   title: string
   year?: string
   releaseDate?: string
@@ -89,7 +108,7 @@ export interface Results {
   more: boolean
 }
 
-export function key(t: Pick<Title, 'type' | 'id'>) {
+export function key(t: TitleRef) {
   return t.type + '/' + t.id
 }
 export function rank(t: Pick<Title, 'offers'>) {

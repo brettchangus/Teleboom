@@ -177,7 +177,13 @@ To add a provider, implement [CatalogProvider](server/catalogProvider.ts), regis
 
 Map free and ad-supported offers to the supported playback keys (`kanopy`, `pluto`, `tubi`). Provide at least one watch region. Providers with `sample: true` must support the US, because the API rejects any other region for them. Teleboom prefers the saved region, then the US, then the first supported region. API requests without a `region` default to `US`, even if the provider doesn't support it. Set each provider's public attribution links, logo and credit text in its `source` configuration. See [the TMDB example](server/tmdbSource.ts).
 
-Existing watchlists, saved Netflix links and award lists use TMDB title IDs. Before switching an existing installation to another catalog, map those IDs or migrate the saved data. The optional IMDb ratings lookup and verified TMDB playback links are separate from the shared routing logic.
+#### Title IDs
+
+The app saves a Teleboom key such as `tv/549` in watchlists, Netflix links and award lists. The API translates between these keys and each catalog's own title IDs using [TitleIds](server/titleIds.ts). TMDB and the sample catalog retain their original numbers, so existing saves need no migration. Person IDs, service IDs and playback targets remain separate.
+
+The Watchmode mapping is ready for an adapter. Live Watchmode requests and data imports are still pending. Supply `watchmodeTitleIds` with a consistent set of bindings on every host. Each binding contains the Watchmode `type` and `id` and a verified `tmdb` match with the same media type. Use `tmdb: null` only to assign a new Watchmode-only title a key in the reserved range (10,000,000,000 plus its Watchmode ID). An absent binding leaves the title unavailable. Matching numbers alone never link titles.
+
+Retain published bindings when adding new rows. The mapper rejects conflicting assignments in its input. Pass the same mapper to `nominees(award, minYear, type, titleIds)` to get award entries in provider IDs before pagination. The optional IMDb ratings lookup and verified TMDB playback links stay inside the provider.
 
 ## Deploy on Netlify
 

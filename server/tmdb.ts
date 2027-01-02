@@ -4,6 +4,7 @@ import type { Query, TitleLinks } from './catalogProvider.ts'
 import { rankSuggestions, suggestionLimit } from './suggestions.ts'
 import { tmdbPlayback } from './tmdbPlayback.ts'
 import { tmdbSource } from './tmdbSource.ts'
+import { tmdbTitleIds } from './titleIds.ts'
 import {
   certificationsFor,
   freeFirst,
@@ -642,6 +643,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
   }
 
   return {
+    titleIds: tmdbTitleIds,
     sample: false,
     source: tmdbSource,
     catalog,

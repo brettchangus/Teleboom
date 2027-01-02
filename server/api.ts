@@ -1,6 +1,9 @@
 import express from 'express'
 import { lgRouter } from './lg.ts'
-import { contentGroups, isSort, releaseYears, ratings, runtimes, type Medium } from '../src/catalog.ts'
+import {
+  contentGroups, isSort, isTitleId, parseTitleKey, releaseYears, ratings, runtimes,
+  type Medium, type Title,
+} from '../src/catalog.ts'
 import { isAward, isGenre } from '../src/genres.ts'
 import { preferences, type WatchLinks } from '../src/services.ts'
 import { ApiError } from './apiError.ts'
@@ -14,12 +17,29 @@ import { createStations } from './stations.ts'
 import { isSport } from '../src/sports.ts'
 import type { BrowserAccess } from './browserAccess.ts'
 
+function requestedTitle({ type, id }: { type: string; id: string }) {
+  const title = parseTitleKey(type + '/' + id)
+  if (!title) throw new ApiError(400, 'Invalid title.')
+  return title
+}
+
 export function api(
   provider: CatalogProvider = sampleProvider,
   { localTV = true, home }: { localTV?: boolean; home?: BrowserAccess } = {},
 ) {
   const router = express.Router()
-  const { sample, source } = provider
+  const { sample, source, titleIds } = provider
+  function providerId(type: Medium, id: number) {
+    const native = titleIds.toProvider(type, id)
+    if (native === undefined) throw new ApiError(404, 'This title is unavailable in the current catalog.')
+    return native
+  }
+  function publish<T extends Title>(title: T): T {
+    const id = titleIds.toTeleboom(title.type, title.id)
+    if (!isTitleId(id) || titleIds.toProvider(title.type, id) !== title.id)
+      throw new ApiError(502, 'The catalog returned an unknown title.')
+    return id === title.id ? title : { ...title, id }
+  }
   const lookup = createEpisodeLookup()
   const stations = createStations(localTV ? {} : { file: null })
   const games = createSports()
@@ -34,7 +54,7 @@ export function api(
     const cacheKey = [key, region, includeFree].join(':')
     const cached = watchCache.get(cacheKey)
     if (cached && cached.expires > Date.now()) return cached.value
-    const result = { ...(await provider.watchLinks(type, id, region, includeFree)) }
+    const result = { ...(await provider.watchLinks(type, providerId(type, id), region, includeFree)) }
     if (!sample && region === 'US') {
       if (result.disney) result.disney = await normalizeDisney(type, result.disney)
       if (type === 'tv') {
@@ -61,7 +81,10 @@ export function api(
       throw new ApiError(502, 'Couldn’t load episodes. Try again or open the app.')
     }
   }
-  const findNetflix = (type: Medium, id: number) => provider.netflixId(type, id)
+  async function findNetflix(type: Medium, id: number) {
+    const native = titleIds.toProvider(type, id)
+    if (native !== undefined) return provider.netflixId(type, native)
+  }
   router.use('/stations', stations.router)
   if (localTV) {
     router.use('/lg', lgRouter(findNetflix, { links, episodes, home }))
@@ -88,7 +111,7 @@ export function api(
     if (query.length > 150) throw new ApiError(400, 'Invalid search parameters.')
     if (query.length < 2 || !normalize(query)) return res.json([])
     const { region, prefs } = res.locals
-    res.json(await provider.suggestions(query, region, prefs))
+    res.json((await provider.suggestions(query, region, prefs)).map(publish))
   })
   router.get('/catalog', async (req, res) => {
     const type = req.query.type ?? 'all'
@@ -148,32 +171,28 @@ export function api(
           ? req.query.collection
           : 'all',
     }
-    res.json(await provider.catalog(options))
+    const results = await provider.catalog(options)
+    res.json({ ...results, items: results.items.map(publish) })
   })
   router.get('/coming-soon', async (_req, res) => {
     const { region, prefs } = res.locals
-    res.json(await provider.comingSoon(prefs, region))
+    res.json((await provider.comingSoon(prefs, region)).map(publish))
   })
   router.get('/episodes/:id/:service/:season', async (req, res) => {
     const { id, service, season } = req.params
-    if (!/^[1-9]\d{0,9}$/.test(id) || !/^[1-9]\d{0,2}$/.test(season))
+    const series = parseTitleKey('tv/' + id)
+    if (!series || !/^[1-9]\d{0,2}$/.test(season))
       throw new ApiError(400, 'Invalid series or season.')
-    res.json(await episodes(Number(id), service, res.locals.region, Number(season)))
+    res.json(await episodes(series.id, service, res.locals.region, Number(season)))
   })
   router.get('/watch/:type/:id', async (req, res) => {
-    const { type, id } = req.params
-    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
-      throw new ApiError(400, 'Invalid title.')
-    res.json(
-      await links(type as Medium, Number(id), res.locals.region, res.locals.prefs.includeFree),
-    )
+    const { type, id } = requestedTitle(req.params)
+    res.json(await links(type, id, res.locals.region, res.locals.prefs.includeFree))
   })
   router.get('/netflix/:type/:id', async (req, res) => {
-    const { type, id } = req.params
-    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
-      throw new ApiError(400, 'Invalid title.')
+    const { type, id } = requestedTitle(req.params)
     try {
-      res.json({ netflixId: (await findNetflix(type as Medium, Number(id))) ?? null })
+      res.json({ netflixId: (await findNetflix(type, id)) ?? null })
     } catch {
       throw new ApiError(502, 'Netflix title lookup is temporarily unavailable.')
     }
@@ -189,23 +208,22 @@ export function api(
     res.json(await provider.personName(Number(id)))
   })
   router.get('/similar/:type/:id', async (req, res) => {
-    const { type, id } = req.params
-    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
-      throw new ApiError(400, 'Invalid title.')
+    const { type, id } = requestedTitle(req.params)
     const { region, prefs } = res.locals
-    res.json(await provider.similar(type as Medium, Number(id), region, prefs))
+    res.json((await provider.similar(type, providerId(type, id), region, prefs)).map(publish))
   })
   router.get('/imdb/:type/:id', async (req, res) => {
-    const { type, id } = req.params
-    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
-      throw new ApiError(400, 'Invalid title.')
-    res.json((await provider.imdbRating?.(type as Medium, Number(id))) ?? null)
+    const { type, id } = requestedTitle(req.params)
+    const native = titleIds.toProvider(type, id)
+    res.json(native === undefined ? null : (await provider.imdbRating?.(type, native)) ?? null)
   })
   router.get('/title/:type/:id', async (req, res) => {
-    const { type, id } = req.params
-    if (!['movie', 'tv'].includes(type) || !/^[1-9]\d{0,9}$/.test(id))
-      throw new ApiError(400, 'Invalid title.')
-    res.json(await provider.details(type as Medium, Number(id), res.locals.region, res.locals.prefs))
+    const { type, id } = requestedTitle(req.params)
+    const { region, prefs } = res.locals
+    const title = publish(await provider.details(type, providerId(type, id), region, prefs))
+    if (title.type !== type || title.id !== id)
+      throw new ApiError(502, 'The catalog returned a different title.')
+    res.json(title)
   })
   router.use((_req, res) => {
     res.status(404).json({ error: 'Unknown request.' })

@@ -15,6 +15,7 @@ import type { CatalogProvider, Query } from './catalogProvider.ts'
 import { normalize, rankSuggestions, suggestionLimit } from './suggestions.ts'
 import { tmdbPlayback } from './tmdbPlayback.ts'
 import { tmdbSource } from './tmdbSource.ts'
+import { tmdbTitleIds } from './titleIds.ts'
 import examples from './sample.json' with { type: 'json' }
 
 const sample: Details[] = (examples as (Omit<Details, 'cast'> & { cast: string[] })[]).map((t) => ({
@@ -85,6 +86,7 @@ function sampleSimilar(type: Medium, id: number, prefs: Query['prefs']) {
 }
 
 export const sampleProvider: CatalogProvider = {
+  titleIds: tmdbTitleIds,
   sample: true,
   source: tmdbSource,
   regions: async () => [{ code: 'US', name: 'United States' }],

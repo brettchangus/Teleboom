@@ -1,4 +1,4 @@
-import type { Title } from '../src/catalog.ts'
+import { key as titleKey, parseTitleKey, type Title } from '../src/catalog.ts'
 import { isHero, maxName, type Hero } from '../src/heroes.ts'
 import { preferences, type Preferences } from '../src/services.ts'
 
@@ -38,10 +38,11 @@ export function changeProfile(profile: Profile, change: unknown): Profile | unde
     return { ...profile, place: { zip: value.zip, picks: Object.fromEntries(picks) } }
   }
   if (name === 'watchlist') {
-    if (typeof key !== 'string' || !/^(movie|tv)\/[1-9]\d{0,9}$/.test(key)) return
-    const others = (profile.watchlist ?? []).filter((t) => t.type + '/' + t.id !== key)
+    const ref = parseTitleKey(key)
+    if (!ref) return
+    const others = (profile.watchlist ?? []).filter((t) => titleKey(t) !== key)
     if (value === null) return { ...profile, watchlist: others }
-    if (!object(value) || value.type + '/' + value.id !== key || others.length >= 1000) return
+    if (!object(value) || value.type !== ref.type || value.id !== ref.id || others.length >= 1000) return
     if (typeof value.title !== 'string' || typeof value.overview !== 'string') return
     return { ...profile, watchlist: [{ ...(value as unknown as Title), offers: [], link: '' }, ...others] }
   }
