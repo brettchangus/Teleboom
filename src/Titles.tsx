@@ -19,6 +19,7 @@ import {
   labels,
   offerGroups,
   posterTag,
+  type Config,
   type Title,
   type Details,
   type Limits,
@@ -46,6 +47,7 @@ type Library = {
   hasOptions: boolean
   params: string
   region: string
+  source: Config['source']
   sample: boolean
   localTV: boolean
   saved: Title[]
@@ -126,6 +128,7 @@ export function Meta({
   // Set in the details window, which names the source of each rating.
   imdb?: ImdbRating | null
 }) {
+  const { source } = useContext(LibraryContext)
   const seasonYear = item.latestSeasonDate?.slice(0, 4)
   const matchedSeason = minYear && seasonYear && Number(item.year ?? 0) < minYear
   return (
@@ -134,7 +137,7 @@ export function Meta({
         <span className="rating">
           <Star size={13} fill="currentColor" />
           {item.rating.toFixed(1)}
-          {imdb && ' TMDB'}
+          {imdb && ' ' + source.name}
         </span>
       )}
       {imdb && <Imdb {...imdb} />}
@@ -350,7 +353,7 @@ function showTrailer(el: HTMLElement | null) {
 }
 
 export function TitleDialog({ item, close }: { item: Title; close: () => void }) {
-  const { region, sample, params, localTV, openPerson } = useContext(LibraryContext)
+  const { region, sample, source, params, localTV, openPerson } = useContext(LibraryContext)
   const [playing, play] = useState(false)
   const { data, error, retry } = useData<Details>('title/' + key(item) + '?' + params)
   const { data: imdb } = useData<ImdbRating | null>('imdb/' + key(item) + '?region=' + region)
@@ -443,11 +446,11 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                 Where to watch <span>{region}</span>
               </h3>
               <a className="see" href={data.link} target="_blank" rel="noreferrer">
-                View on TMDB <ArrowUpRight size={16} />
+                View on {source.name} <ArrowUpRight size={16} />
               </a>
             </div>
             <small>
-              Availability by JustWatch{sample && ' · Sample listings'}.
+              Availability by {source.availability}{sample && ' · Sample listings'}.
               {!isTv && ' Watch now opens the provider. A subscription or sign-in may be required.'}
             </small>
             {(localTV || opensApps) && apps.length > 0 && (
@@ -528,7 +531,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                         target="_blank"
                         rel="noreferrer"
                         className={action ? 'watch-link' : undefined}
-                        title={action ? action + ' on ' + o.name : 'Find ' + o.name + ' on TMDB'}
+                        title={action ? action + ' on ' + o.name : 'Find ' + o.name + ' on ' + source.name}
                       >
                         {o.logo && <img src={o.logo} alt="" />}
                         {o.name}

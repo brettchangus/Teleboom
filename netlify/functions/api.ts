@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from 'express'
 import serverless from 'serverless-http'
 import { accounts, type Identity, type Store } from '../../server/accounts.ts'
 import { api } from '../../server/api.ts'
+import { createCatalogProvider } from '../../server/providers.ts'
 
 // Netlify only allows its storage to be opened during a request.
 const blobs = () => getStore({ name: 'accounts', consistency: 'strong' })
@@ -41,8 +42,7 @@ const identity: Identity = {
   },
 }
 
-const token = process.env.TMDB_READ_TOKEN?.trim()
-const apiKey = process.env.TMDB_API_KEY?.trim()
+const provider = createCatalogProvider()
 const { router, required } = accounts(store, identity)
 const app = express()
 app.disable('x-powered-by')
@@ -52,8 +52,8 @@ app.use((_req, res, next) => {
 })
 app.use('/api/session', router)
 // The sample catalog is open to everyone.
-if (token || apiKey) app.use('/api', required)
-app.use('/api', api(token, apiKey, { localTV: false }))
+if (!provider.sample) app.use('/api', required)
+app.use('/api', api(provider, { localTV: false }))
 const failed: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error(error)
   res.status(502).json({ error: 'Sign-in is unavailable. Try again shortly.' })

@@ -25,6 +25,7 @@ import {
   rankTitles,
   searchOrder,
   key,
+  watchRegion,
   type Config,
   type Filter,
   type Limits,
@@ -47,6 +48,7 @@ import { readArrival, tvLink } from './account.ts'
 import { loadProfile, saveToAccount, unsaved, useSynced } from './profile.ts'
 import { Me } from './Me.tsx'
 import { ApproveTv, SignIn } from './SignIn.tsx'
+import { CatalogCredits } from './CatalogCredits.tsx'
 import { Settings } from './Settings.tsx'
 import { isTv, startRemote } from './tv.ts'
 import { SearchBox, SearchDialog } from './SearchBox.tsx'
@@ -374,7 +376,7 @@ function Browse({
   setMineOnly: (enabled: boolean) => void
 }) {
   const library = useContext(LibraryContext)
-  const { sample, params, hasOptions, prefs } = library
+  const { sample, source, params, hasOptions, prefs } = library
   // Someone looking for a title wants to find it wherever it is.
   const searching = view === 'search'
   const mineOnly = library.mineOnly && !searching
@@ -498,15 +500,15 @@ function Browse({
           mineOnly={mineOnly && !fixedCollection}
         />
       )}
-      {sample && query && (
+      {sample && query && source.searchUrl && (
         <p className="hint">
           Searching 34 sample titles.{' '}
           <a
-            href={'https://www.themoviedb.org/search?query=' + encodeURIComponent(query)}
+            href={source.searchUrl + encodeURIComponent(query)}
             target="_blank"
             rel="noreferrer"
           >
-            Search all of TMDB ↗
+            Search all of {source.name} ↗
           </a>
         </p>
       )}
@@ -515,6 +517,7 @@ function Browse({
 }
 
 function App({ config }: { config: Config }) {
+  const { source } = config
   const [{ view, query, tab, person, sport }, setRoute] = useState<Route>(route)
   const [searching, search] = useState(false)
   useEffect(() => {
@@ -549,7 +552,7 @@ function App({ config }: { config: Config }) {
   )
   const hasOptions = prefs.subscriptions.length > 0 || prefs.includeFree
   const [country, setCountry, countryFailed] = useSynced('region', 'US')
-  const region = config.regions.some((r) => r.code === country) ? country : 'US'
+  const region = watchRegion(config.regions, country)
   const [saved, setSaved, failed] = useLocal<Title[]>('teleboom.watchlist', [])
   const [notSaved, setNotSaved] = useState(false)
   useEffect(() => {
@@ -622,6 +625,7 @@ function App({ config }: { config: Config }) {
         },
         region,
         sample: config.sample,
+        source,
         localTV: config.localTV,
         params: watchParams(region, prefs),
         mineOnly,
@@ -711,17 +715,7 @@ function App({ config }: { config: Config }) {
         )}
       </main>
       <footer className="wrap">
-        <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">
-          <img src="/tmdb.svg" alt="TMDB" />
-        </a>
-        <div>
-          Availability by{' '}
-          <a href="https://www.justwatch.com" target="_blank" rel="noreferrer">
-            JustWatch
-          </a>
-          <br />
-          This product uses the TMDB API but is not endorsed or certified by TMDB.
-        </div>
+        <CatalogCredits source={source} />
         <button onClick={() => showAbout(true)}>
           <Info size={15} />
           {config.sample ? 'Sample catalog' : 'About Teleboom'}
@@ -751,27 +745,13 @@ function App({ config }: { config: Config }) {
                 <h3>Sample catalog</h3>
                 <p>
                   Explore 34 movies and shows with sample US listings. Availability may have changed. For
-                  live results and more countries, add your TMDB read token to <code>.env.local</code>{' '}
+                  live results and more countries, add your {source.name} read token to <code>.env.local</code>{' '}
                   and restart Teleboom.
                 </p>
               </>
             )}
             <h3>Credits</h3>
-            <p>
-              Streaming availability by JustWatch. Some free providers require a library card or an
-              account.
-            </p>
-            <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">
-              <img width="100" src="/tmdb.svg" alt="TMDB" />
-            </a>
-            <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-            <p>
-              IMDb ratings: Information courtesy of IMDb (
-              <a href="https://www.imdb.com" target="_blank" rel="noreferrer">
-                https://www.imdb.com
-              </a>
-              ). Used with permission.
-            </p>
+            <CatalogCredits source={source} about />
           </div>
         </Modal>
       )}

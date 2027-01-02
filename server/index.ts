@@ -1,12 +1,12 @@
 import express from 'express'
 import { api } from './api.ts'
+import { createCatalogProvider } from './providers.ts'
 
 const app = express()
 const port = Number(process.env.PORT || 5173)
-const token = process.env.TMDB_READ_TOKEN?.trim()
-const apiKey = process.env.TMDB_API_KEY?.trim()
+const provider = createCatalogProvider()
 app.disable('x-powered-by')
-app.use('/api', api(token, apiKey))
+app.use('/api', api(provider))
 
 if (process.argv.includes('--dev')) {
   const { createServer } = await import('vite')
@@ -16,5 +16,6 @@ if (process.argv.includes('--dev')) {
   app.use(express.static('dist'))
 }
 app.listen(port, process.env.HOST || '127.0.0.1', () => {
-  console.log('Teleboom (' + (token || apiKey ? 'TMDB' : 'sample') + ') at http://127.0.0.1:' + port)
+  const name = provider.sample ? 'sample' : provider.source.name
+  console.log('Teleboom (' + name + ') at http://127.0.0.1:' + port)
 })

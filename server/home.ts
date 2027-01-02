@@ -2,6 +2,7 @@ import express from 'express'
 import { BlockList } from 'node:net'
 import { existsSync } from 'node:fs'
 import { api } from './api.ts'
+import { createCatalogProvider } from './providers.ts'
 import { browserAccess } from './browserAccess.ts'
 import { homeAdapter } from './network.ts'
 
@@ -32,10 +33,7 @@ app.use((req, res, next) => {
   }
   next()
 })
-app.use(
-  '/api',
-  api(process.env.TMDB_READ_TOKEN?.trim(), process.env.TMDB_API_KEY?.trim(), { home }),
-)
+app.use('/api', api(createCatalogProvider(), { home }))
 app.use(express.static('dist'))
 app.listen(port, '127.0.0.1', () =>
   console.log('PC settings: http://127.0.0.1:' + port + '/?view=settings'),

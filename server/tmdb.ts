@@ -1,3 +1,9 @@
+import { ApiError } from './apiError.ts'
+import { createImdb } from './imdb.ts'
+import type { Query, TitleLinks } from './catalogProvider.ts'
+import { rankSuggestions, suggestionLimit } from './suggestions.ts'
+import { tmdbPlayback } from './tmdbPlayback.ts'
+import { tmdbSource } from './tmdbSource.ts'
 import {
   certificationsFor,
   freeFirst,
@@ -5,29 +11,58 @@ import {
   matchesLimits,
   rankTitles,
   searchOrder,
-  words,
   key,
-  tmdbKinds,
+  offerKinds,
   type Title,
   type Medium,
   type Filter,
-  type Limits,
   type Details,
   type Results,
   type Sort,
 } from '../src/catalog.ts'
-import { genres, isHoliday, type Award, type Genre } from '../src/genres.ts'
+import { isHoliday, type Genre } from '../src/genres.ts'
 import { bySoonest, nextUp, upcomingFor } from '../src/upcoming.ts'
 import { awardFor, nominees } from './awards.ts'
 
-import {
-  defaults,
-  providerIds,
-  matchesCollection,
-  offersFor,
-  type Preferences,
-  type Collection,
-} from '../src/services.ts'
+import { defaults, matchesCollection, offersFor, type Preferences } from '../src/services.ts'
+
+// Only direct subscription plans count, never stores or add-on channels.
+export const tmdbPlans: Record<string, number[]> = {
+  netflix: [8, 175, 1796],
+  'youtube-tv': [2528],
+  hbo: [1899, 384],
+  prime: [9, 119, 2100],
+  disney: [337],
+  'apple-tv': [350],
+}
+
+const planKeys = new Map(
+  Object.entries(tmdbPlans).flatMap(([key, ids]) => ids.map((id) => [id, key] as const)),
+)
+
+const freeKeys = new Map([
+  [73, 'tubi'],
+  [191, 'kanopy'],
+  [300, 'pluto'],
+])
+
+function serviceKey(kind: (typeof offerKinds)[number], id?: number) {
+  if (id == null) return undefined
+  const keys = kind === 'free' || kind === 'ads' ? freeKeys : planKeys
+  return keys.get(id) ?? null
+}
+
+const genres: Record<Genre, Record<Medium, number>> = {
+  // TMDB has no holiday genres, so these are keyword IDs.
+  halloween: { movie: 3335, tv: 3335 },
+  christmas: { movie: 207317, tv: 207317 },
+  'sci-fi': { movie: 878, tv: 10765 },
+  drama: { movie: 18, tv: 18 },
+  fantasy: { movie: 14, tv: 10765 },
+  crime: { movie: 80, tv: 80 },
+  comedy: { movie: 35, tv: 35 },
+  action: { movie: 28, tv: 10759 },
+}
 
 type Listing = {
   id: number
@@ -46,7 +81,7 @@ type Listing = {
 }
 type Page = { results: Listing[]; total_pages: number }
 type Provider = { provider_id?: number; provider_name: string; logo_path?: string }
-type Availability = { link: string } & Partial<Record<(typeof tmdbKinds)[number], Provider[]>>
+type Availability = { link: string } & Partial<Record<(typeof offerKinds)[number], Provider[]>>
 type Regional = { results: Record<string, Availability> }
 type NowPlaying = { dates: { minimum: string; maximum: string } }
 type MovieRelease = { type: number; release_date: string; certification?: string; note?: string }
@@ -67,33 +102,9 @@ type Full = Listing & {
   number_of_seasons?: number
 }
 type RegionData = { results: { iso_3166_1: string; english_name: string }[] }
-export interface Query extends Limits {
-  // Left out for each list's usual order.
-  sort?: Sort
-  trending?: boolean
-  genre?: Genre
-  award?: Award
-  person?: number
-  type: Filter
-  region: string
-  page: number
-  query: string
-  free: boolean
-  prefs: Preferences
-  collection: Collection
-}
-export class ApiError extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
 
 const art = (path?: string, size = 'w342') =>
   path ? 'https://image.tmdb.org/t/p/' + size + path : undefined
-
-export const suggestionLimit = 5
 
 // A few votes can make a perfect score, and the newest titles include many that
 // nobody has rated, so each order needs some votes.
@@ -106,33 +117,6 @@ const discoverOrder = (sort: Sort, medium: Filter): Record<string, string> =>
           'vote_count.gte': '5',
         }
       : { sort_by: 'popularity.desc' }
-
-export function rankSuggestions<T extends { title: string; popularity?: number }>(
-  items: T[],
-  query: string,
-) {
-  const term = words(query)
-  const compact = term.replaceAll(' ', '')
-  function relevance(title: string) {
-    const text = words(title)
-    const joined = text.replaceAll(' ', '')
-    if (joined === compact) return 0
-    if (joined.startsWith(compact)) return 1
-    if (text.includes(' ' + term)) return 2
-    if (joined.includes(compact)) return 3
-    return 4 // TMDB also matches alternate titles.
-  }
-  // Pin the most popular exact match. Other versions compete with sequels
-  // by popularity so remakes don't crowd the entire list.
-  const scored = items.map((item) => ({
-    item,
-    tier: relevance(item.title),
-    popularity: item.popularity ?? 0,
-  }))
-  const exact = scored.filter((entry) => entry.tier === 0).sort((a, b) => b.popularity - a.popularity)
-  for (const entry of exact.slice(1)) entry.tier = 1
-  return scored.sort((a, b) => a.tier - b.tier || b.popularity - a.popularity).map(({ item }) => item)
-}
 
 // These groups use US classifications regardless of the streaming region.
 export function usMovieRating(data?: ReleaseDates) {
@@ -215,11 +199,12 @@ export function convert(
     link: info?.link || 'https://www.themoviedb.org/' + type + '/' + item.id + '/watch?locale=' + region,
     unavailable: !data,
     offers: offersFor(
-      tmdbKinds.flatMap((kind) =>
+      offerKinds.flatMap((kind) =>
         (info?.[kind] ?? []).map((p) => ({
           kind,
           name: p.provider_name,
           providerId: p.provider_id,
+          service: serviceKey(kind, p.provider_id),
           logo: art(p.logo_path, 'w92'),
         })),
       ),
@@ -301,9 +286,9 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     const title = convert(item, type, region, data, prefs)
     if (type !== 'movie' || !data) return title
     // Use the unfiltered providers so a hidden free service still counts.
-    const listed = (...kinds: (typeof tmdbKinds)[number][]) =>
+    const listed = (...kinds: (typeof offerKinds)[number][]) =>
       kinds.flatMap((kind) => data.results[region]?.[kind] ?? []).map((p) => p.provider_name)
-    const any = listed(...tmdbKinds).length > 0
+    const any = listed(...offerKinds).length > 0
     const streaming = listed('free', 'ads', 'flatrate')
     // Upcoming dates are rare, so look them up only for recent movies to rent or buy.
     const lastYear = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10)
@@ -321,7 +306,8 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     return title
   }
   // Popular movies with a streaming or digital date in the next 90 days.
-  async function comingSoon(prefs: Preferences): Promise<Title[]> {
+  async function comingSoon(prefs: Preferences, region = 'US'): Promise<Title[]> {
+    if (region !== 'US') return []
     const day = (offset: number) =>
       new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
     const pages = await Promise.all(
@@ -509,7 +495,9 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
     // Separate discover calls express an OR between selected subscriptions and
     // free services. Combining both filters in one TMDB request would require both.
     const sources: Record<string, string>[] = []
-    const ids = providerIds(prefs)
+    const ids = Object.entries(tmdbPlans)
+      .filter(([key]) => prefs.subscriptions.includes(key))
+      .flatMap(([, plans]) => plans)
     if (ids.length && collection !== 'public')
       sources.push({ with_watch_monetization_types: 'flatrate', with_watch_providers: ids.join('|') })
     if (prefs.includeFree && collection !== 'mine')
@@ -632,7 +620,7 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
           : filtered
     return { items: ranked, more: pages.some((p) => p.more) }
   }
-  async function titleLinks(type: Medium, id: number) {
+  async function titleLinks(type: Medium, id: number): Promise<TitleLinks> {
     const data = await get<{
       homepage?: string | null
       external_ids?: { wikidata_id?: string | null; imdb_id?: string | null }
@@ -643,5 +631,31 @@ export function createTmdb(token?: string, apiKey?: string, request = fetch) {
       imdb: data.external_ids?.imdb_id,
     }
   }
-  return { catalog, comingSoon, details, personName, regions, similar, suggestions, titleLinks }
+  const imdb = createImdb(request)
+  async function imdbRating(type: Medium, id: number) {
+    const links = await titleLinks(type, id)
+    try {
+      return await imdb(links.imdb)
+    } catch {
+      throw new ApiError(502, 'IMDb ratings are temporarily unavailable.')
+    }
+  }
+
+  return {
+    sample: false,
+    source: tmdbSource,
+    catalog,
+    comingSoon,
+    details,
+    personName,
+    regions,
+    similar,
+    suggestions,
+    titleLinks,
+    imdbRating,
+    ...tmdbPlayback(
+      async (type, id, region, prefs) => (await details(type, id, region, prefs)).offers,
+      titleLinks,
+    ),
+  }
 }

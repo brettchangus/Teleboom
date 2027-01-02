@@ -169,6 +169,16 @@ If there’s no clear match, use **Options → Search Netflix**, paste the title
 
 The React client calls the Express server through same-origin `/api` routes. A static upload of `dist/` alone will leave those routes unavailable. The server listens on the local computer by default.
 
+### Catalog providers
+
+The local, home and Netlify servers all call [createCatalogProvider](server/providers.ts) at startup. Either TMDB credential selects live data. Without credentials, the bundled sample catalog runs offline for movie and TV searches. Netlify requires sign-in for every live catalog.
+
+To add a provider, implement [CatalogProvider](server/catalogProvider.ts), register it in the factory and test it through the Express router as shown in [providers.test.ts](tests/providers.test.ts). Keep credentials, upstream genre IDs and plan IDs inside the adapter. Map direct subscriptions to Teleboom service keys. Use `service: null` for unrecognized plans and add-ons so a similar name cannot accidentally mark them as included. Omit `service` only for name-only listings.
+
+Map free and ad-supported offers to the supported playback keys (`kanopy`, `pluto`, `tubi`). Provide at least one watch region. Providers with `sample: true` must support the US, because the API rejects any other region for them. Teleboom prefers the saved region, then the US, then the first supported region. API requests without a `region` default to `US`, even if the provider doesn't support it. Set each provider's public attribution links, logo and credit text in its `source` configuration. See [the TMDB example](server/tmdbSource.ts).
+
+Existing watchlists, saved Netflix links and award lists use TMDB title IDs. Before switching an existing installation to another catalog, map those IDs or migrate the saved data. The optional IMDb ratings lookup and verified TMDB playback links are separate from the shared routing logic.
+
 ## Deploy on Netlify
 
 Online, Teleboom works on your phone, computer and [LG TV](#install-the-app-on-an-lg-tv) without a PC running at home.

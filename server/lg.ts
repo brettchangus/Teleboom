@@ -2,6 +2,7 @@ import express from 'express'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { TitleLinks } from './catalogProvider.ts'
 import type { Medium } from '../src/catalog.ts'
 import { findTelevisions, isLocalTv } from './discovery.ts'
 import { tvApps } from '../src/tvApps.ts'
@@ -51,8 +52,6 @@ async function watchHubIds(type: Medium, imdb: string, request: typeof fetch) {
   }
   return ids
 }
-
-type TitleLinks = { homepage?: string | null; wikidata?: string | null; imdb?: string | null }
 
 export async function netflixId(type: Medium, links: TitleLinks, request = fetch) {
   const direct = titleId(links.homepage)

@@ -137,7 +137,7 @@ test('resolve legacy Disney and HBO links only through trusted title redirects',
 
 test('sample catalog returns only available offers and honors free service preferences', async (t) => {
   const server = express()
-    .use('/api', api(undefined, undefined, { localTV: false }))
+    .use('/api', api(undefined, { localTV: false }))
     .listen(0, '127.0.0.1')
   t.after(() => {
     server.close()

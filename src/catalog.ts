@@ -1,5 +1,5 @@
-export const tmdbKinds = ['free', 'ads', 'flatrate', 'rent', 'buy'] as const
-export const kinds = ['included', ...tmdbKinds] as const
+export const offerKinds = ['free', 'ads', 'flatrate', 'rent', 'buy'] as const
+export const kinds = ['included', ...offerKinds] as const
 export type Kind = (typeof kinds)[number]
 export const labels = {
   included: 'My Subscriptions',
@@ -14,6 +14,8 @@ export type Medium = 'movie' | 'tv'
 export type Filter = Medium | 'all'
 export interface Offer {
   kind: Kind
+  // Teleboom key, null for an unmatched plan, or omitted for name-only listings.
+  service?: string | null
   providerId?: number
   logo?: string
   name: string
@@ -61,10 +63,26 @@ export interface Details extends Title {
   episodes?: number
   seasons?: number
 }
+export interface CatalogSource {
+  name: string
+  availability: string
+  url?: string
+  logo?: string
+  availabilityUrl?: string
+  notice?: string
+  credits?: { text: string; url?: string }[]
+  searchUrl?: string
+}
 export interface Config {
+  source: CatalogSource
   sample: boolean
   localTV: boolean
   regions: { code: string; name: string }[]
+}
+// The API only returns configurations with at least one watch region.
+export function watchRegion(regions: Config['regions'], preferred: string) {
+  if (regions.some((r) => r.code === preferred)) return preferred
+  return regions.some((r) => r.code === 'US') ? 'US' : regions[0].code
 }
 export interface Results {
   items: Title[]
@@ -86,7 +104,7 @@ export function posterTag(t: Pick<Title, 'offers' | 'theatreOnly' | 'unavailable
   return best === 'rent' || best === 'free' || best === 'ads' ? best : undefined
 }
 export function freeFirst(items: Title[]) {
-  // Preserve TMDB relevance within a tier, even after loading another page.
+  // Preserve search relevance within a tier, even after loading another page.
   return items.toSorted((a, b) => rank(a) - rank(b))
 }
 export function words(value: string) {

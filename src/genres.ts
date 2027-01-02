@@ -1,17 +1,14 @@
 import type { Filter, Medium } from './catalog.ts'
 
-// TMDB assigns different genre IDs to movies and TV, including a shared
-// Sci-Fi & Fantasy category for television.
 export const genres = {
-  // TMDB has no holiday genres, so these are keyword IDs.
-  halloween: { label: 'Halloween', movie: 3335, tv: 3335 },
-  christmas: { label: 'Christmas', movie: 207317, tv: 207317 },
-  'sci-fi': { label: 'Sci-Fi', movie: 878, tv: 10765 },
-  drama: { label: 'Drama', movie: 18, tv: 18 },
-  fantasy: { label: 'Fantasy', movie: 14, tv: 10765 },
-  crime: { label: 'Crime', movie: 80, tv: 80 },
-  comedy: { label: 'Comedy', movie: 35, tv: 35 },
-  action: { label: 'Action', movie: 28, tv: 10759 },
+  halloween: 'Halloween',
+  christmas: 'Christmas',
+  'sci-fi': 'Sci-Fi',
+  drama: 'Drama',
+  fantasy: 'Fantasy',
+  crime: 'Crime',
+  comedy: 'Comedy',
+  action: 'Action',
 }
 
 export type Genre = keyof typeof genres
@@ -25,14 +22,9 @@ export function genreName(genre: Genre, type: Filter) {
     if (genre === 'sci-fi' || genre === 'fantasy') return 'Sci-Fi & Fantasy'
     if (genre === 'action') return 'Action & Adventure'
   }
-  return genres[genre].label
-}
-// TMDB's full genre name, as used in the sample catalog.
-export function tmdbGenre(genre: Genre, type: Medium) {
-  return genre === 'sci-fi' && type === 'movie' ? 'Science Fiction' : genreName(genre, type)
+  return genres[genre]
 }
 
-// TMDB has no award data. The nominees come from server/awards.json.
 export const awards = { oscars: 'Oscars', emmys: 'Emmys' }
 export type Award = keyof typeof awards
 

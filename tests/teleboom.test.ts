@@ -4,7 +4,8 @@ import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import express from 'express'
 import { api } from '../server/api.ts'
-import { createTmdb, convert, type Query } from '../server/tmdb.ts'
+import { createTmdb, convert, tmdbPlans } from '../server/tmdb.ts'
+import type { Query } from '../server/catalogProvider.ts'
 import {
   key,
   isFree,
@@ -597,7 +598,7 @@ test('invalid credential errors are sanitized and failed requests can retry', as
 })
 
 test('hosted API serves the catalog without registering home TV routes', async (t) => {
-  const app = express().use('/api', api(undefined, undefined, { localTV: false }))
+  const app = express().use('/api', api(undefined, { localTV: false }))
   const server = app.listen(0, '127.0.0.1')
   t.after(() => {
     server.close()
@@ -721,7 +722,11 @@ test('each subscription matches only its direct TMDB tiers and respects the offe
     const flat = { kind: 'flatrate' as const, name: service.name }
     assert.deepEqual(offersFor([flat], defaults), [flat])
     assert.equal(offersFor([flat], prefs)[0].kind, 'included')
-    const tiers = service.ids.map((providerId) => ({ ...flat, name: 'Regional name', providerId }))
+    const flatrate = tmdbPlans[service.key].map((provider_id) => ({
+      provider_id,
+      provider_name: 'Regional name',
+    }))
+    const tiers = convert({ id: 1 }, 'tv', 'US', { results: { US: { link, flatrate } } }).offers
     const included = offersFor(tiers, prefs)
     assert.equal(included.length, 1)
     assert.equal(included[0].name, service.name)

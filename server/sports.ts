@@ -1,5 +1,5 @@
 import { servicesFor, youtubeTV, type Game, type Sport } from '../src/sports.ts'
-import { ApiError } from './tmdb.ts'
+import { ApiError } from './apiError.ts'
 import type { Local } from './stations.ts'
 
 // ESPN's public scoreboards list each game with its channels. They need no key,

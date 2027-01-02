@@ -1,47 +1,39 @@
 import { isFree, sortOffers, words, type Offer, type Title } from './catalog.ts'
 
-// TMDB distinguishes subscription tiers from storefronts and add-on channels.
-// The bundled examples have names only, so keep exact aliases for them too.
 export const services = [
   {
     key: 'netflix',
     name: 'Netflix',
-    ids: [8, 175, 1796],
     aliases: ['Netflix Kids', 'Netflix Standard with Ads'],
     logo: '/art/rK1KljqmbvO9HQa1PBFLILWah72.png',
   },
   {
     key: 'youtube-tv',
     name: 'YouTube TV',
-    ids: [2528],
     aliases: [],
     logo: '/art/48bVXEIyCLSL9pZUQ7gB9ToyWto.png',
   },
   {
     key: 'hbo',
     name: 'HBO MAX',
-    ids: [1899, 384],
     aliases: ['HBO', 'Max', 'HBO Now'],
     logo: '/art/skypuy7SXuugIQeYg0IglmzoKaS.png',
   },
   {
     key: 'prime',
     name: 'Amazon Prime',
-    ids: [9, 119, 2100],
     aliases: ['Amazon Prime Video', 'Amazon Prime Video with Ads', 'Prime Video'],
     logo: '/art/gMZdpavHmxFNnLpMHwVxfqeux2g.png',
   },
   {
     key: 'disney',
     name: 'Disney+',
-    ids: [337],
     aliases: ['Disney Plus'],
     logo: '/art/5eZ872CghnHFLB1j8grszbrx0dx.png',
   },
   {
     key: 'apple-tv',
     name: 'Apple TV',
-    ids: [350],
     aliases: ['Apple TV+', 'Apple TV Plus'],
     logo: '/art/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png',
   },
@@ -67,21 +59,36 @@ export type WatchLinks = Record<string, WatchLink | undefined>
 export function subscription(offer: Offer) {
   if (offer.kind !== 'included' && offer.kind !== 'flatrate') return
   return services.find((s) =>
-    offer.providerId != null
-      ? s.ids.includes(offer.providerId)
+    offer.service !== undefined
+      ? s.key === offer.service
       : [s.name, ...s.aliases].some((n) => n.toLowerCase() === offer.name.trim().toLowerCase()),
   )
 }
 
-// Plans and add-on channels are separate TMDB providers for the same service.
+// Plans and add-on channels are separate listings for the same service.
 export function brand(name: string) {
   return words(name.replaceAll('+', ' plus '))
     .replace(/ (amazon|apple tv|roku premium) channel$/, '')
     .replace(/ (standard )?(free )?with ads$/, '')
     .replace(/ (premium plus|premium|essential|free)$/, '')
 }
+const freeServices = [
+  { key: 'kanopy', names: ['kanopy'] },
+  { key: 'pluto', names: ['pluto tv'] },
+  { key: 'tubi', names: ['tubi', 'tubi tv'] },
+]
+
+function freeServiceByName(name: string) {
+  const normalized = name.trim().toLowerCase()
+  return freeServices.find((s) => s.names.includes(normalized))?.key
+}
+
 export function serviceCount(offers: Offer[]) {
-  const names = offers.map(({ name }) => {
+  const names = offers.map(({ service, name }) => {
+    if (service) return service
+    // Group add-ons and name-only listings by brand without granting playback.
+    const free = freeServiceByName(name)
+    if (free) return free
     const id = brand(name)
     return services.find((s) => [s.name, ...s.aliases].some((n) => brand(n) === id))?.key ?? id
   })
@@ -90,15 +97,8 @@ export function serviceCount(offers: Offer[]) {
 
 export function watchProvider(offer: Offer) {
   if (offer.kind === 'ads' || offer.kind === 'free') {
-    switch (offer.name.toLowerCase()) {
-      case 'kanopy':
-        return 'kanopy'
-      case 'pluto tv':
-        return 'pluto'
-      case 'tubi':
-      case 'tubi tv':
-        return 'tubi'
-    }
+    if (offer.service === undefined) return freeServiceByName(offer.name)
+    return freeServices.find((s) => s.key === offer.service)?.key
   }
   return subscription(offer)?.key
 }
@@ -127,10 +127,6 @@ export function initialPreferences(older: Partial<Preferences> | null): Preferen
   return prefs.subscriptions.length
     ? prefs
     : { ...prefs, subscriptions: services.map((s) => s.key) }
-}
-
-export function providerIds(prefs: Preferences) {
-  return services.filter((s) => prefs.subscriptions.includes(s.key)).flatMap((s) => s.ids)
 }
 
 export function watchParams(region: string, prefs: Preferences) {
