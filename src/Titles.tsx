@@ -366,6 +366,7 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
   } = useData<WatchLinks>(available ? 'watch/' + key(item) + '?' + params : null)
   const apps = [...new Set(data?.offers.map(subscription).filter((app) => app !== undefined))]
   const title = data ?? item
+  const upcoming = data?.upcoming ?? item.upcoming
   const runtime = data?.runtime
   return (
     <Modal label={item.title} close={isTv && playing ? () => play(false) : close}>
@@ -446,9 +447,11 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
               <h3>
                 Where to watch <span>{region}</span>
               </h3>
-              <a className="see" href={data.link} target="_blank" rel="noreferrer">
-                View on {source.name} <ArrowUpRight size={16} />
-              </a>
+              {data.link && (
+                <a className="see" href={data.link} target="_blank" rel="noreferrer">
+                  View on {source.name} <ArrowUpRight size={16} />
+                </a>
+              )}
             </div>
             <small>
               Availability by {source.availability}{sample && ' · Sample listings'}.
@@ -488,18 +491,18 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                   : 'No providers match your settings in this region.'}
               </p>
             )}
-            {!!data.upcoming?.length && (
+            {!!upcoming?.length && (
               <div className="offers">
                 <h4>Coming soon</h4>
                 <div>
-                  {data.upcoming.map((next) => (
+                  {upcoming.map((next) => (
                     <span className="coming" key={next.name}>
                       <ComingDate next={next} />
                     </span>
                   ))}
                 </div>
                 <small>
-                  {data.upcoming.some((next) => next.name === 'Digital') &&
+                  {upcoming.some((next) => next.name === 'Digital') &&
                     'Digital usually means rent or buy. '}
                   Dates can change.
                 </small>
@@ -528,11 +531,11 @@ export function TitleDialog({ item, close }: { item: Title; close: () => void })
                     return (
                       <a
                         key={i}
-                        href={href}
+                        href={href || undefined}
                         target="_blank"
                         rel="noreferrer"
                         className={action ? 'watch-link' : undefined}
-                        title={action ? action + ' on ' + o.name : 'Find ' + o.name + ' on ' + source.name}
+                        title={action ? action + ' on ' + o.name : href ? 'Find ' + o.name + ' on ' + source.name : undefined}
                       >
                         {o.logo && <img src={o.logo} alt="" />}
                         {o.name}

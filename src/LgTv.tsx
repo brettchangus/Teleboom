@@ -373,10 +373,10 @@ export function WatchOnTv({
         const controller = new AbortController()
         lookup.current = controller
         const result = opensApps
-          ? await get<{ netflixId: string | null }>('netflix/' + key(item), controller.signal)
+          ? await get<{ netflixId: string | null }>('netflix/' + key(item) + '?region=' + region, controller.signal)
           : await tvRequest<{ netflixId: string | null }>(
               'resolve',
-              { type: item.type, id: item.id },
+              { type: item.type, id: item.id, region },
               controller.signal,
             )
         if (controller.signal.aborted) return

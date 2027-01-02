@@ -42,5 +42,5 @@ export interface CatalogProvider {
   imdbRating?(type: Medium, id: number): Promise<ImdbRating | null>
   // Return only links that match current regional offers and the free services setting.
   watchLinks(type: Medium, id: number, region: string, includeFree: boolean): Promise<WatchLinks>
-  netflixId(type: Medium, id: number): Promise<string | undefined>
+  netflixId(type: Medium, id: number, region: string): Promise<string | undefined>
 }

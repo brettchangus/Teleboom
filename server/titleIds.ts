@@ -3,6 +3,8 @@ import { key, legacyIdLimit, type Medium, type TitleRef } from '../src/catalog.t
 export interface TitleIds {
   toTeleboom(type: Medium, providerId: number): number | undefined
   toProvider(type: Medium, teleboomId: number): number | undefined
+  // A fresh server may need to verify a saved key before the first search.
+  resolve?(type: Medium, teleboomId: number, region: string): Promise<number | undefined>
 }
 
 function validNativeId(id: number) {
@@ -24,10 +26,12 @@ export interface WatchmodeBinding extends TitleRef {
 
 // Rebuild from the same bindings on every host. Allocation cannot depend on
 // request order, search results, or which server first saw a title.
-export function watchmodeTitleIds(bindings: Iterable<WatchmodeBinding>): TitleIds {
+export function watchmodeTitleIds(bindings: Iterable<WatchmodeBinding>): TitleIds & {
+  register(binding: WatchmodeBinding): void
+} {
   const byNative = new Map<number, TitleRef>()
   const byPublic = new Map<string, number>()
-  for (const { type, id, tmdb } of bindings) {
+  function register({ type, id, tmdb }: WatchmodeBinding) {
     if ((type !== 'movie' && type !== 'tv') || !validNativeId(id))
       throw new Error('Invalid Watchmode title.')
     if (tmdb !== null && (tmdb?.type !== type || !validNativeId(tmdb.id)))
@@ -40,7 +44,9 @@ export function watchmodeTitleIds(bindings: Iterable<WatchmodeBinding>): TitleId
     byNative.set(id, ref)
     byPublic.set(path, id)
   }
+  for (const binding of bindings) register(binding)
   return {
+    register,
     toTeleboom(type, id) {
       const ref = byNative.get(id)
       if (ref?.type === type) return ref.id

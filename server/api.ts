@@ -29,8 +29,11 @@ export function api(
 ) {
   const router = express.Router()
   const { sample, source, titleIds } = provider
-  function providerId(type: Medium, id: number) {
-    const native = titleIds.toProvider(type, id)
+  async function resolveId(type: Medium, id: number, region: string) {
+    return titleIds.toProvider(type, id) ?? titleIds.resolve?.(type, id, region)
+  }
+  async function providerId(type: Medium, id: number, region: string) {
+    const native = await resolveId(type, id, region)
     if (native === undefined) throw new ApiError(404, 'This title is unavailable in the current catalog.')
     return native
   }
@@ -54,7 +57,8 @@ export function api(
     const cacheKey = [key, region, includeFree].join(':')
     const cached = watchCache.get(cacheKey)
     if (cached && cached.expires > Date.now()) return cached.value
-    const result = { ...(await provider.watchLinks(type, providerId(type, id), region, includeFree)) }
+    const native = await providerId(type, id, region)
+    const result = { ...(await provider.watchLinks(type, native, region, includeFree)) }
     if (!sample && region === 'US') {
       if (result.disney) result.disney = await normalizeDisney(type, result.disney)
       if (type === 'tv') {
@@ -81,9 +85,9 @@ export function api(
       throw new ApiError(502, 'Couldn’t load episodes. Try again or open the app.')
     }
   }
-  async function findNetflix(type: Medium, id: number) {
-    const native = titleIds.toProvider(type, id)
-    if (native !== undefined) return provider.netflixId(type, native)
+  async function findNetflix(type: Medium, id: number, region = 'US') {
+    const native = await resolveId(type, id, region)
+    if (native !== undefined) return provider.netflixId(type, native, region)
   }
   router.use('/stations', stations.router)
   if (localTV) {
@@ -192,7 +196,7 @@ export function api(
   router.get('/netflix/:type/:id', async (req, res) => {
     const { type, id } = requestedTitle(req.params)
     try {
-      res.json({ netflixId: (await findNetflix(type, id)) ?? null })
+      res.json({ netflixId: (await findNetflix(type, id, res.locals.region)) ?? null })
     } catch {
       throw new ApiError(502, 'Netflix title lookup is temporarily unavailable.')
     }
@@ -210,17 +214,19 @@ export function api(
   router.get('/similar/:type/:id', async (req, res) => {
     const { type, id } = requestedTitle(req.params)
     const { region, prefs } = res.locals
-    res.json((await provider.similar(type, providerId(type, id), region, prefs)).map(publish))
+    res.json((await provider.similar(type, await providerId(type, id, region), region, prefs)).map(publish))
   })
   router.get('/imdb/:type/:id', async (req, res) => {
     const { type, id } = requestedTitle(req.params)
-    const native = titleIds.toProvider(type, id)
+    if (!provider.imdbRating) return res.json(null)
+    const native = await resolveId(type, id, res.locals.region)
     res.json(native === undefined ? null : (await provider.imdbRating?.(type, native)) ?? null)
   })
   router.get('/title/:type/:id', async (req, res) => {
     const { type, id } = requestedTitle(req.params)
     const { region, prefs } = res.locals
-    const title = publish(await provider.details(type, providerId(type, id), region, prefs))
+    const native = await providerId(type, id, region)
+    const title = publish(await provider.details(type, native, region, prefs))
     if (title.type !== type || title.id !== id)
       throw new ApiError(502, 'The catalog returned a different title.')
     res.json(title)

@@ -11,7 +11,7 @@ import { watchHub } from './watch.ts'
 import type { TvSeason, WatchLinks } from '../src/services.ts'
 import type { BrowserAccess } from './browserAccess.ts'
 
-type Lookup = (type: Medium, id: number) => Promise<string | undefined>
+type Lookup = (type: Medium, id: number, region: string) => Promise<string | undefined>
 type Claim = { rank: string; mainsnak: { datavalue?: { value?: string } } }
 
 async function wikidataIds(entity: string, request: typeof fetch) {
@@ -161,14 +161,15 @@ export function lgRouter(
     res.json({ addresses: await discover() })
   })
   router.post('/resolve', async (req, res) => {
-    const { type, id } = req.body ?? {}
-    if ((type !== 'movie' && type !== 'tv') || !isTitleId(id))
+    const { type, id, region = 'US' } = req.body ?? {}
+    if ((type !== 'movie' && type !== 'tv') || !isTitleId(id) ||
+        typeof region !== 'string' || !/^[A-Z]{2}$/.test(region))
       return res.status(400).json({ error: 'Invalid title.' })
     try {
-      const key = type + '/' + id
+      const key = region + '/' + type + '/' + id
       const cached = resolved.get(key)
       if (cached && cached.expires > Date.now()) return res.json({ netflixId: cached.id })
-      const match = await lookup(type, id)
+      const match = await lookup(type, id, region)
       if (match) {
         if (resolved.size >= 300) resolved.delete(resolved.keys().next().value!)
         resolved.set(key, { id: match, expires: Date.now() + 900_000 })

@@ -21,6 +21,8 @@ Open [Teleboom on your computer](http://127.0.0.1:5173/). Leave the terminal run
 
 ## Enable live search
 
+### TMDB (default)
+
 1. Sign in to [TMDB API settings](https://www.themoviedb.org/settings/api), request API access if needed and copy your API Read Access Token.
 2. In the project directory, create `.env.local` from [.env.example](.env.example). Skip this step if the file already exists.
 
@@ -34,11 +36,26 @@ Open [Teleboom on your computer](http://127.0.0.1:5173/). Leave the terminal run
 
 The Node server contacts TMDB and caches successful responses for 15 minutes. Keep credentials in the ignored `.env.local` file. If port 5173 is busy, set `PORT` to an available port in that file and use the address printed at startup.
 
+### Watchmode
+
+Get an API key from [Watchmode](https://api.watchmode.com/). In the existing `.env.local` file, set both variables below and restart the server. Keep the key on the server.
+
+```dotenv
+CATALOG_PROVIDER=watchmode
+WATCHMODE_API_KEY=your-key-here
+```
+
+Select an enabled country in **Settings**. Search for a saved title, check its streaming offers and open a direct link. Switching back only requires setting `CATALOG_PROVIDER=tmdb` and restarting. The Watchmode key alone never changes the active catalog. Selecting Watchmode without its key stops startup.
+
+Watchmode charges by API request and requested data. Discover can load several shelves at once. Each catalog page fetches details and regional availability for up to eight titles. Typing uses a separate autocomplete request without individual title lookups. Each running server shares identical requests and caches successful responses for 15 minutes. Monitor usage in your Watchmode account, especially on serverless deployments where caches are separate.
+
+Watchmode uses its own ratings, cast, links and regional release calendar. Listings without a verified playback destination remain visible as text. Holiday filters use a title search. The optional IMDb ratings download and TMDB playback overrides run only with the TMDB adapter. The bundled artwork, sample data and award maintenance script still have separate dependencies.
+
 ## Find something to watch
 
 - **Search** in the title bar, the floating bar on phones and the Discover banner opens the same search box at the top of the screen. It suggests titles and games as you type. Search for a team, league or event, such as *Warriors* or *Sun Bowl*, to see its games for the next seven days and where they’re on. As with titles, search shows every service, not just yours. Press <kbd>/</kbd> to open it from a keyboard, and go back to return to the page you were browsing.
 - The **Discover** banner rotates through the titles trending now.
-- **Coming soon** on Discover lists popular movies with a streaming or digital date in the next 90 days, your subscriptions first. Movie tiles and details show the date too. **Digital** means no service is named, which usually means rent or buy. Dates cover US movies, come from TMDB’s contributors and can change.
+- With TMDB, **Coming soon** on Discover lists popular movies with a streaming or digital date in the next 90 days, your subscriptions first. Movie tiles and details show the date too. **Digital** means no service is named, which usually means rent or buy. Dates cover US movies, come from TMDB’s contributors and can change.
 - **Discover**, **Movies** and **TV Shows** offer popular titles by genre. Select a genre again in Movies or TV Shows to clear it. They start sorted by **Popularity**, a mix of current popularity, rating and vote count.
 - **Halloween** appears with the genres in October, and **Christmas** from November 15 through January 1.
 - **Oscars** and **Emmys** list nominees, newest first, and label the winners. Movies has Oscars and TV Shows has Emmys. Oscars covers every competitive category. Emmys covers the drama, comedy and limited series awards since 1976. See [Update the award lists](#update-the-award-lists).
@@ -75,13 +92,13 @@ In **Settings**, select Netflix, YouTube TV, HBO MAX, Amazon Prime, Disney+ or A
 
 Open a title for its trailer, cast, synopsis and viewing options. YouTube TV is listed after your other subscriptions because it often has commercials. **More like this** lists similar titles, with the ones on your subscriptions first. Select a cast member to see their other movies and shows. Trailers play from YouTube. Trailers and cast pages need live search. Other plans appear under **Subscription**. Availability can vary by region and season. **View on TMDB** opens the regional watch page.
 
-Stars are TMDB user scores. A title’s details also show its **IMDb** rating, from the [ratings file](https://data.imdb.com/non-commercial-datasets/) IMDb publishes daily for personal, non-commercial use. The server downloads the file (about 9 MB) when you first open a title, then once a day while it’s running.
+Stars show the active catalog’s user scores. With TMDB, a title’s details also show its **IMDb** rating, from the [ratings file](https://data.imdb.com/non-commercial-datasets/) IMDb publishes daily for personal, non-commercial use. The server downloads the file (about 9 MB) when you first open a title, then once a day while it’s running.
 
 ![Subscription switches, LG TV pairing and watch region in Settings](docs/settings.jpg)
 
 ## Watch now
 
-Open a title and select **Watch now** next to a provider to open that title on your current device. **Watch episode** opens a specific episode. The service may ask you to sign in or choose a profile. If a direct link is unavailable, **Search** looks up the title on YouTube TV. Other listings open TMDB’s regional watch page. Rentals, purchases and add-on channels keep their own listings.
+Open a title and select **Watch now** next to a provider to open that title on your current device. **Watch episode** opens a specific episode. The service may ask you to sign in or choose a profile. If a direct link is unavailable, **Search** looks up the title on YouTube TV. With TMDB, other listings open TMDB’s regional watch page. Rentals, purchases and add-on channels keep their own listings.
 
 Teleboom checks the title’s regional offers before showing links. In the US, opening a title in live mode can send its IMDb ID to [WatchHub](https://watchhub.strem.io/manifest.json) to find additional provider links. Enabling free services also allows links for Kanopy, Pluto TV and Tubi.
 
@@ -153,7 +170,7 @@ TV control is optional. Open Teleboom at `localhost` or `127.0.0.1` on the compu
 3. Choose **Pair TV** and accept the prompt with your remote. **Open Netflix** tests the connection.
 4. Open a title that lists Netflix and select **Watch on TV**. Some TV versions may ask you to choose a profile, select an episode or press Play.
 
-Teleboom tries verified mappings and TMDB’s Netflix link first. When needed, it checks the exact IMDb ID with [WatchHub](https://watchhub.strem.io/manifest.json) and the Wikidata entity for a [Netflix ID](https://www.wikidata.org/wiki/Property:P1874). Successful matches are cached for 15 minutes.
+With the TMDB adapter, Teleboom tries verified mappings and TMDB’s Netflix link first. When needed, it checks the exact IMDb ID with [WatchHub](https://watchhub.strem.io/manifest.json) and the Wikidata entity for a [Netflix ID](https://www.wikidata.org/wiki/Property:P1874). Successful matches are cached for 15 minutes.
 
 If there’s no clear match, use **Options → Search Netflix**, paste the title link or numeric ID, then choose **Send & save**. A watch link may identify a single episode. Choose **Forget link** to restore automatic matching.
 
@@ -171,7 +188,7 @@ The React client calls the Express server through same-origin `/api` routes. A s
 
 ### Catalog providers
 
-The local, home and Netlify servers all call [createCatalogProvider](server/providers.ts) at startup. Either TMDB credential selects live data. Without credentials, the bundled sample catalog runs offline for movie and TV searches. Netlify requires sign-in for every live catalog.
+The local, home and Netlify servers all call [createCatalogProvider](server/providers.ts) at startup. Unless Watchmode is selected, either TMDB credential selects live data. Without a TMDB credential in default mode, the bundled sample catalog runs offline for movie and TV searches. Netlify requires sign-in for every live catalog.
 
 To add a provider, implement [CatalogProvider](server/catalogProvider.ts), register it in the factory and test it through the Express router as shown in [providers.test.ts](tests/providers.test.ts). Keep credentials, upstream genre IDs and plan IDs inside the adapter. Map direct subscriptions to Teleboom service keys. Use `service: null` for unrecognized plans and add-ons so a similar name cannot accidentally mark them as included. Omit `service` only for name-only listings.
 
@@ -181,24 +198,24 @@ Map free and ad-supported offers to the supported playback keys (`kanopy`, `plut
 
 The app saves a Teleboom key such as `tv/549` in watchlists, Netflix links and award lists. The API translates between these keys and each catalog's own title IDs using [TitleIds](server/titleIds.ts). TMDB and the sample catalog retain their original numbers, so existing saves need no migration. Person IDs, service IDs and playback targets remain separate.
 
-The Watchmode mapping is ready for an adapter. Live Watchmode requests and data imports are still pending. Supply `watchmodeTitleIds` with a consistent set of bindings on every host. Each binding contains the Watchmode `type` and `id` and a verified `tmdb` match with the same media type. Use `tmdb: null` only to assign a new Watchmode-only title a key in the reserved range (10,000,000,000 plus its Watchmode ID). An absent binding leaves the title unavailable. Matching numbers alone never link titles.
+The [Watchmode adapter](server/watchmode.ts) learns ID pairs from search and details responses. Titles with an explicit null TMDB ID use 10,000,000,000 plus their Watchmode ID. On a fresh server, the adapter checks a saved legacy key through Watchmode’s external ID search. It checks a Watchmode-only key against the returned title details. Neither operation requires a TMDB request.
 
-Retain published bindings when adding new rows. The mapper rejects conflicting assignments in its input. Pass the same mapper to `nominees(award, minYear, type, titleIds)` to get award entries in provider IDs before pagination. The optional IMDb ratings lookup and verified TMDB playback links stay inside the provider.
+Mappings are held in memory. Conflicting assignments are rejected within a running server. An ambiguous or missing external match leaves a saved title unavailable. Award pages resolve only the requested slice of saved nominees and retain nomination and win years.
 
 ## Deploy on Netlify
 
 Online, Teleboom works on your phone, computer and [LG TV](#install-the-app-on-an-lg-tv) without a PC running at home.
 
 1. Connect the repository to a Netlify project. [netlify.toml](netlify.toml) builds the client into `dist/` and runs the Express API as one [Netlify Function](https://docs.netlify.com/build/functions/overview/).
-2. In the project’s environment variables, add `TMDB_READ_TOKEN`. Never commit it.
-3. Turn on [Netlify Identity](https://docs.netlify.com/manage/security/secure-access-to-sites/identity/overview/) for the project and set **Registration** to **Invite only**. Teleboom refuses sign-ins until you do, so strangers can’t use up your TMDB and Netlify allowances. For **Continue with Google**, add Google under **External providers**.
+2. In the project’s environment variables, add `TMDB_READ_TOKEN` or set both Watchmode variables from [the setup instructions](#watchmode). Never commit credentials.
+3. Turn on [Netlify Identity](https://docs.netlify.com/manage/security/secure-access-to-sites/identity/overview/) for the project and set **Registration** to **Invite only**. Teleboom refuses sign-ins until you do, so strangers can’t use up your catalog and Netlify allowances. For **Continue with Google**, add Google under **External providers**.
 4. Deploy, then invite people from the project’s **Identity** page, starting with yourself. The email opens Teleboom, where they choose a password or continue with Google.
 
 On the TV, type an email and password with the remote, or scan the QR code and approve the sign-in on a phone. Google sign-in needs the phone, because Google blocks it inside TV apps.
 
 Each device stays signed in for 180 days after it was last used. Select your icon at the top of the page for a menu with **Profile**, **Watchlist**, **Settings** and **Log Out**. Profile changes your first name and icon. The name starts as the first name on your Google account, if you use one. After you delete someone from **Identity**, their devices are signed out within about an hour. Sessions are kept in [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) with the person’s email and a hash of the device’s key.
 
-Teleboom on a home PC doesn’t use accounts. An online copy without a TMDB token shows the sample catalog to anyone.
+Teleboom on a home PC doesn’t use accounts. An online copy using the sample catalog allows public access.
 
 Each account keeps its first name, icon, watchlist, subscriptions, country, ZIP code and station choices in Netlify Blobs, so they’re the same on every device. A device that’s already open gets changes from the others when you come back to it. Signing out clears them from that device. Deleting someone from **Identity** deletes them the next time one of their devices opens Teleboom.
 
@@ -210,6 +227,6 @@ Controlling the TV from a phone or computer needs Teleboom on a home PC, because
 
 Teleboom’s original source code is available under the [MIT License](LICENSE).
 
-Movie and TV metadata and artwork come from [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb ratings: Information courtesy of IMDb (https://www.imdb.com). Used with permission. Streaming availability is provided by [JustWatch](https://www.justwatch.com/) via TMDB.
+The Watchmode adapter uses [Watchmode](https://www.watchmode.com/) for catalog data and availability. The default catalog’s movie and TV metadata and artwork come from [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb ratings: Information courtesy of IMDb (https://www.imdb.com). Used with permission. Streaming availability is provided by [JustWatch](https://www.justwatch.com/) via TMDB.
 
 The MIT license covers Teleboom’s own work. Third-party posters, backdrops, logos, trademarks and catalog data remain subject to their respective owners’ rights, including material in `public/art/`, `public/tmdb.svg`, `server/sample.json` and the screenshots. Review [TMDB’s attribution and licensing guidance](https://developer.themoviedb.org/docs/faq) before redistributing those assets or using the service commercially.
